@@ -1,0 +1,10 @@
+{
+  "name": "health-connect",
+  "version": "0.1.0",
+  "description": "Health Connect integration for Walk Across America",
+  "main": "index.js",
+  "private": true,
+  "peerDependencies": {
+    "expo": "*"
+  }
+}
