@@ -1,0 +1,1 @@
+__d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"default",{enumerable:!0,get:function(){return s}});var t=r(d[0]),n=r(d[1]);function s(){return(0,n.jsx)(t.Screen,{title:"Progress",description:"Walking statistics, distance, and milestones will appear here."})}},767,[781,6]);

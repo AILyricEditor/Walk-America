@@ -43,7 +43,8 @@
             "minSdkVersion": 26
           }
         }
-      ]
+      ],
+      "expo-web-browser"
     ],
     "extra": {
       "router": {

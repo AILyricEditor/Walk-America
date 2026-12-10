@@ -1,4 +1,5 @@
 import HealthConnect from '../../../modules/health-connect';
+import { assertValidDateString, normalizeStepCount } from './validation';
 
 const AVAILABILITY_MESSAGES = {
   unsupported_android_version: 'Health Connect requires Android 9 or newer.',
@@ -29,4 +30,15 @@ export async function getPermissionStatus() {
 export async function requestStepsPermission() {
   const granted = await HealthConnect.requestStepsPermission();
   return { granted };
+}
+
+export async function readDailySteps(date) {
+  assertValidDateString(date);
+
+  const result = await HealthConnect.readDailySteps(date);
+
+  return {
+    date: result.date,
+    steps: normalizeStepCount(result.steps),
+  };
 }

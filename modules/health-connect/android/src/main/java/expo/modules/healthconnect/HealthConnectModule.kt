@@ -3,16 +3,23 @@ package expo.modules.healthconnect
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.RemoteException
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.aggregate.AggregateRequest
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.time.TimeRangeFilter
 import expo.modules.kotlin.activityresult.AppContextActivityResultContract
 import expo.modules.kotlin.activityresult.AppContextActivityResultLauncher
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.IOException
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeParseException
 
 private const val STEPS_PERMISSION_INPUT = "steps"
 
@@ -21,6 +28,12 @@ class HealthConnectUnavailableException(message: String) :
 
 class HealthConnectPermissionException(message: String) :
   CodedException("ERR_HEALTH_CONNECT_PERMISSION", message, null)
+
+class HealthConnectDateException(message: String) :
+  CodedException("ERR_HEALTH_CONNECT_INVALID_DATE", message, null)
+
+class HealthConnectReadException(message: String) :
+  CodedException("ERR_HEALTH_CONNECT_READ", message, null)
 
 /**
  * Adapts Health Connect's AndroidX permission contract to the Expo Modules
@@ -121,6 +134,51 @@ class HealthConnectModule : Module() {
 
       val granted = launcher.launch(STEPS_PERMISSION_INPUT)
       granted.contains(stepsPermission)
+    }
+
+    AsyncFunction("readDailySteps") Coroutine { date: String ->
+      val client = requireClient()
+      val zoneId = ZoneId.systemDefault()
+      val localDate = try {
+        LocalDate.parse(date)
+      } catch (error: DateTimeParseException) {
+        throw HealthConnectDateException("Expected date in YYYY-MM-DD format.")
+      }
+
+      if (localDate.isAfter(LocalDate.now(zoneId))) {
+        throw HealthConnectDateException("Date cannot be in the future.")
+      }
+
+      val granted = client.permissionController.getGrantedPermissions()
+      if (!granted.contains(stepsPermission)) {
+        throw HealthConnectPermissionException(
+          "Step permission is not granted. Request permission before reading steps."
+        )
+      }
+
+      // Local midnight to local midnight, so DST changes are handled by the zone.
+      val startTime = localDate.atStartOfDay(zoneId).toInstant()
+      val endTime = localDate.plusDays(1).atStartOfDay(zoneId).toInstant()
+
+      try {
+        val response = client.aggregate(
+          AggregateRequest(
+            metrics = setOf(StepsRecord.COUNT_TOTAL),
+            timeRangeFilter = TimeRangeFilter.between(startTime, endTime)
+          )
+        )
+        mapOf("date" to date, "steps" to response[StepsRecord.COUNT_TOTAL])
+      } catch (error: SecurityException) {
+        throw HealthConnectPermissionException(
+          "Step permission was revoked. Request permission again."
+        )
+      } catch (error: RemoteException) {
+        throw HealthConnectReadException("Could not reach Health Connect. Try again.")
+      } catch (error: IOException) {
+        throw HealthConnectReadException(
+          "Could not read steps from Health Connect. Try again."
+        )
+      }
     }
   }
 }

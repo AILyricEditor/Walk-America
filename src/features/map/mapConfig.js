@@ -8,11 +8,8 @@ import { colors } from '../../theme/colors';
  * reuse them unchanged.
  */
 
-export const SAN_FRANCISCO = [-122.4194, 37.7749];
-export const NEW_YORK_CITY = [-74.006, 40.7128];
-
 // Covers the continental US with a little breathing room around the coasts.
-export const JOURNEY_BOUNDS = [-125.5, 31.5, -66.5, 49.5];
+export const DEFAULT_MAP_BOUNDS = [-125.5, 31.5, -66.5, 49.5];
 
 // Keep in sync with the maplibre-gl version in package.json.
 export const MAPLIBRE_GL_VERSION = '6.21.0';
@@ -56,12 +53,61 @@ export const BASEMAPS = {
 
 export const BASEMAP_OPTIONS = Object.values(BASEMAPS);
 
-// Basemap layers are inserted below this layer so the route stays on top.
-export const JOURNEY_FIRST_LAYER_ID = 'journey-route-line';
-
 export const USER_LOCATION_SOURCE_ID = 'user-location';
 export const USER_LOCATION_ACCURACY_LAYER_ID = 'user-location-accuracy';
 export const USER_LOCATION_LAYER_ID = 'user-location-dot';
+
+export const START_END_CONNECTOR_SOURCE_ID = 'start-end-connector';
+export const START_END_CONNECTOR_LAYER_ID = 'start-end-connector-line';
+
+// Basemap layers are inserted below this layer so overlays stay on top.
+export const BASEMAP_ANCHOR_LAYER_ID = START_END_CONNECTOR_LAYER_ID;
+
+export const WALKING_ROUTE_SOURCE_ID = 'walking-route';
+export const WALKING_ROUTE_CASING_LAYER_ID = 'walking-route-casing';
+export const WALKING_ROUTE_LAYER_ID = 'walking-route-line';
+export const WALKING_ENDPOINTS_SOURCE_ID = 'walking-route-endpoints';
+export const WALKING_START_LAYER_ID = 'walking-route-start';
+export const WALKING_WAYPOINT_LAYER_ID = 'walking-route-waypoint';
+export const WALKING_END_LAYER_ID = 'walking-route-end';
+
+export const EDITABLE_MARKER_STYLE = {
+  startColor: colors.primary,
+  endColor: colors.error,
+  strokeColor: colors.surface,
+  size: 20,
+  strokeWidth: 3,
+};
+
+export function walkingRouteEndpoints(
+  stops = [],
+  { includeStart = true, includeEnd = true } = {},
+) {
+  const features = [];
+
+  stops.forEach((stop, index) => {
+    const kind =
+      index === 0 ? 'start' : index === stops.length - 1 ? 'end' : 'waypoint';
+
+    if ((kind === 'start' && !includeStart) || (kind === 'end' && !includeEnd)) {
+      return;
+    }
+
+    features.push({
+      type: 'Feature',
+      properties: { kind },
+      geometry: {
+        type: 'Point',
+        coordinates: [stop.longitude, stop.latitude],
+      },
+    });
+  });
+
+  return {
+    type: 'FeatureCollection',
+    features,
+  };
+}
 
 export function userLocationFeature(location) {
   return {
@@ -81,30 +127,31 @@ export function userLocationFeature(location) {
   };
 }
 
-const JOURNEY_ROUTE = {
-  type: 'Feature',
-  properties: {},
-  geometry: {
-    type: 'LineString',
-    coordinates: [SAN_FRANCISCO, NEW_YORK_CITY],
-  },
-};
+export function emptyWalkingRoute() {
+  return {
+    type: 'FeatureCollection',
+    features: [],
+  };
+}
 
-const JOURNEY_ENDPOINTS = {
-  type: 'FeatureCollection',
-  features: [
-    {
-      type: 'Feature',
-      properties: { stop: 'start' },
-      geometry: { type: 'Point', coordinates: SAN_FRANCISCO },
+/** Straight dashed connector between the selected start and end points. */
+export function startEndConnector(start, end) {
+  if (!start || !end) {
+    return emptyWalkingRoute();
+  }
+
+  return {
+    type: 'Feature',
+    properties: {},
+    geometry: {
+      type: 'LineString',
+      coordinates: [
+        [start.longitude, start.latitude],
+        [end.longitude, end.latitude],
+      ],
     },
-    {
-      type: 'Feature',
-      properties: { stop: 'end' },
-      geometry: { type: 'Point', coordinates: NEW_YORK_CITY },
-    },
-  ],
-};
+  };
+}
 
 export function buildMapStyle(basemapId = DEFAULT_BASEMAP_ID) {
   const basemap = BASEMAPS[basemapId] ?? BASEMAPS[DEFAULT_BASEMAP_ID];
@@ -114,17 +161,21 @@ export function buildMapStyle(basemapId = DEFAULT_BASEMAP_ID) {
     name: `Walk Across America - ${basemap.label}`,
     sources: {
       [basemap.id]: basemap.source,
-      'journey-route': {
+      [START_END_CONNECTOR_SOURCE_ID]: {
         type: 'geojson',
-        data: JOURNEY_ROUTE,
-      },
-      'journey-endpoints': {
-        type: 'geojson',
-        data: JOURNEY_ENDPOINTS,
+        data: emptyWalkingRoute(),
       },
       [USER_LOCATION_SOURCE_ID]: {
         type: 'geojson',
         data: userLocationFeature(),
+      },
+      [WALKING_ROUTE_SOURCE_ID]: {
+        type: 'geojson',
+        data: emptyWalkingRoute(),
+      },
+      [WALKING_ENDPOINTS_SOURCE_ID]: {
+        type: 'geojson',
+        data: emptyWalkingRoute(),
       },
     },
     layers: [
@@ -134,9 +185,9 @@ export function buildMapStyle(basemapId = DEFAULT_BASEMAP_ID) {
         source: basemap.id,
       },
       {
-        id: JOURNEY_FIRST_LAYER_ID,
+        id: START_END_CONNECTOR_LAYER_ID,
         type: 'line',
-        source: 'journey-route',
+        source: START_END_CONNECTOR_SOURCE_ID,
         paint: {
           'line-color': colors.primary,
           'line-width': 4,
@@ -148,14 +199,65 @@ export function buildMapStyle(basemapId = DEFAULT_BASEMAP_ID) {
         },
       },
       {
-        id: 'journey-endpoints',
-        type: 'circle',
-        source: 'journey-endpoints',
+        id: WALKING_ROUTE_CASING_LAYER_ID,
+        type: 'line',
+        source: WALKING_ROUTE_SOURCE_ID,
         paint: {
-          'circle-radius': 7,
+          'line-color': colors.surface,
+          'line-width': 8,
+        },
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+        },
+      },
+      {
+        id: WALKING_ROUTE_LAYER_ID,
+        type: 'line',
+        source: WALKING_ROUTE_SOURCE_ID,
+        paint: {
+          'line-color': colors.secondary,
+          'line-width': 5,
+        },
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+        },
+      },
+      {
+        id: WALKING_START_LAYER_ID,
+        type: 'circle',
+        source: WALKING_ENDPOINTS_SOURCE_ID,
+        filter: ['==', ['get', 'kind'], 'start'],
+        paint: {
+          'circle-radius': 8,
+          'circle-color': colors.primary,
+          'circle-stroke-color': colors.surface,
+          'circle-stroke-width': 3,
+        },
+      },
+      {
+        id: WALKING_WAYPOINT_LAYER_ID,
+        type: 'circle',
+        source: WALKING_ENDPOINTS_SOURCE_ID,
+        filter: ['==', ['get', 'kind'], 'waypoint'],
+        paint: {
+          'circle-radius': 6,
           'circle-color': colors.secondary,
           'circle-stroke-color': colors.surface,
           'circle-stroke-width': 2,
+        },
+      },
+      {
+        id: WALKING_END_LAYER_ID,
+        type: 'circle',
+        source: WALKING_ENDPOINTS_SOURCE_ID,
+        filter: ['==', ['get', 'kind'], 'end'],
+        paint: {
+          'circle-radius': 9,
+          'circle-color': colors.error,
+          'circle-stroke-color': colors.surface,
+          'circle-stroke-width': 3,
         },
       },
       {

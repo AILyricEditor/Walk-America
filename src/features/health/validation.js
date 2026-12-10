@@ -1,0 +1,64 @@
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Parses a YYYY-MM-DD string as a local calendar date.
+ * Returns null when the value is not a real date.
+ */
+export function parseDateString(value) {
+  if (typeof value !== 'string' || !DATE_PATTERN.test(value)) {
+    return null;
+  }
+
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+
+  return date;
+}
+
+export function assertValidDateString(value) {
+  const date = parseDateString(value);
+
+  if (!date) {
+    throw new RangeError('Expected a valid date in YYYY-MM-DD format.');
+  }
+
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  if (date.getTime() > today.getTime()) {
+    throw new RangeError('Date cannot be in the future.');
+  }
+
+  return value;
+}
+
+/** Formats a Date as YYYY-MM-DD using local calendar fields. */
+export function toLocalDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Keeps a missing aggregate as null instead of turning it into zero.
+ */
+export function normalizeStepCount(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw new Error('Health Connect returned an invalid step count.');
+  }
+
+  return value;
+}

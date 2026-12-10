@@ -6,13 +6,13 @@ import { ProgressBar } from '../../components/ProgressBar';
 import { QuickAction } from '../../components/QuickAction';
 import { Screen } from '../../components/Screen';
 import { StatCard } from '../../components/StatCard';
+import { HealthConnectCard } from '../../features/health/HealthConnectCard';
 import {
   colors,
   fontSizes,
   fontWeights,
   radii,
   spacing,
-  surfaces,
   textStyles,
 } from '../../theme';
 
@@ -24,14 +24,7 @@ const JOURNEY = {
   destination: 'New York, NY',
 };
 
-const TODAY = {
-  steps: 6432,
-  miles: 2.9,
-  stepGoal: 10000,
-};
-
 const JOURNEY_PERCENT = Math.round((JOURNEY.completedMiles / JOURNEY.totalMiles) * 100);
-const TODAY_PERCENT = Math.round((TODAY.steps / TODAY.stepGoal) * 100);
 
 function formatNumber(value) {
   return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -102,21 +95,7 @@ export default function HomeScreen() {
 
       <View style={styles.section}>
         <Text style={textStyles.heading}>Today</Text>
-        <View style={[surfaces.card, styles.todayCard]}>
-          <View style={styles.todayHeader}>
-            <View style={styles.todaySummary}>
-              <Text style={styles.todayValue}>{formatNumber(TODAY.steps)} steps</Text>
-              <Text style={textStyles.caption}>{TODAY.miles} miles walked</Text>
-            </View>
-            <View style={styles.todayIcon}>
-              <Ionicons name="sunny-outline" size={20} color={colors.secondary} />
-            </View>
-          </View>
-          <ProgressBar value={TODAY_PERCENT / 100} color={colors.secondary} />
-          <Text style={[textStyles.caption, styles.todayGoal]}>
-            {TODAY_PERCENT}% of a 10,000 step daily goal
-          </Text>
-        </View>
+        <HealthConnectCard />
       </View>
 
       <View style={styles.section}>
@@ -141,6 +120,11 @@ export default function HomeScreen() {
             style={styles.action}
           />
         </View>
+        <QuickAction
+          icon="trail-sign-outline"
+          label="Plan Route"
+          onPress={() => router.push('/route-planner')}
+        />
       </View>
     </Screen>
   );
@@ -228,34 +212,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.md,
-  },
-  todayCard: {
-    gap: spacing.md,
-  },
-  todayHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-  },
-  todaySummary: {
-    flex: 1,
-    gap: spacing.xs,
-  },
-  todayValue: {
-    fontSize: fontSizes.xxl,
-    fontWeight: fontWeights.bold,
-    color: colors.text,
-  },
-  todayIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.secondaryLight,
-  },
-  todayGoal: {
-    marginTop: spacing.xs,
   },
   actionRow: {
     flexDirection: 'row',
