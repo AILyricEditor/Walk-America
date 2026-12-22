@@ -1,3 +1,5 @@
+import { PRIMARY_ROUTING_PROVIDER } from './routingConfig';
+
 /**
  * Valhalla pedestrian routing provider.
  *
@@ -18,6 +20,7 @@
  * - A failed probe is shrunk and retried for that section only.
  */
 const VALHALLA_ROUTE_URL = 'https://valhalla1.openstreetmap.de/route';
+const VALHALLA_LOCATE_URL = 'https://valhalla1.openstreetmap.de/locate';
 const WALKING_COSTING = 'pedestrian';
 const MAX_DIRECT_KM = 90;
 const MIN_PROBE_KM = 25;
@@ -33,8 +36,31 @@ const MAX_SECTION_CONNECTION_METERS = 50;
 const MAX_ENDPOINT_SNAP_METERS = 20000;
 const BACKTRACK_ANGLE_DEGREES = 150;
 const FERRY_MANEUVER_TYPE = 28;
+const MAX_FERRY_ATTEMPTS = 3;
+const MAX_EXCLUSION_RINGS = 2;
+const FERRY_COST_PENALTY = 43200;
+const EXCLUSION_RING_RADIUS_DEGREES = 0.005;
+const MAX_SNAP_RECOVERY_METERS = 1500;
+const SHORE_PROBE_KM = 50;
+const SHORE_MAX_STEPS = 6;
+const SHORE_BRANCH_ATTEMPTS = 6;
+const SHORE_MAX_REQUESTS = 60;
+const SHORE_BEAM_WIDTH = 2;
+const SHORE_CELL_DEGREES = 0.12;
+const SHORE_ANGLES = [0, -30, 30, -60, 60, -90, 90];
+const FERRY_UNAVAILABLE_MESSAGE =
+  'A continuous land walking route is unavailable for this journey because it requires a ferry. Try adding a stop or choosing a different destination.';
 const START_MANEUVER_TYPES = new Set([1, 2, 3]);
 const ARRIVAL_MANEUVER_TYPES = new Set([4, 5, 6]);
+
+// Each entry is the action for the next attempt after the current failure.
+const RETRY_PLANS = {
+  ERR_VALHALLA_MAX_DISTANCE: ['shrink', 'shrink', 'shrink'],
+  ERR_VALHALLA_NO_ROUTE: ['lateral', 'lateralOpposite', 'shrink'],
+  ERR_VALHALLA_FERRY_REQUIRED: ['shrink', 'shrink', 'shrink'],
+  ERR_VALHALLA_TIMEOUT: ['same'],
+  ERR_VALHALLA_NETWORK: ['same'],
+};
 
 const routeCache = new Map();
 const sectionCache = new Map();
@@ -96,6 +122,24 @@ function interpolate(from, to, fraction) {
   return {
     latitude: from.latitude + (to.latitude - from.latitude) * fraction,
     longitude: from.longitude + (to.longitude - from.longitude) * fraction,
+  };
+}
+
+function offsetProbe(base, from, to, offsetKm) {
+  const metersPerDegreeLat = 111320;
+  const metersPerDegreeLon =
+    metersPerDegreeLat * Math.cos(toRadians(base.latitude));
+  const dx = (to.longitude - from.longitude) * metersPerDegreeLon;
+  const dy = (to.latitude - from.latitude) * metersPerDegreeLat;
+  const length = Math.hypot(dx, dy) || 1;
+  const perpendicularX = -dy / length;
+  const perpendicularY = dx / length;
+
+  return {
+    latitude:
+      base.latitude + (perpendicularY * offsetKm * 1000) / metersPerDegreeLat,
+    longitude:
+      base.longitude + (perpendicularX * offsetKm * 1000) / metersPerDegreeLon,
   };
 }
 
@@ -210,6 +254,8 @@ function buildDirections(legs) {
         streetNames: maneuver.street_names ?? [],
         distanceMiles: Number(maneuver.length) || 0,
         durationSeconds: Number(maneuver.time) || 0,
+        beginShapeIndex: Number(maneuver.begin_shape_index) || 0,
+        endShapeIndex: Number(maneuver.end_shape_index) || 0,
       }))
       .filter((direction) => Boolean(direction.instruction)),
   );
@@ -221,7 +267,7 @@ function isFerryDirection(direction) {
   );
 }
 
-async function fetchValhalla(body, { signal } = {}) {
+async function fetchValhalla(url, body, { signal } = {}) {
   const controller = new AbortController();
   let timedOut = false;
   const abortFromCaller = () => controller.abort();
@@ -242,7 +288,7 @@ async function fetchValhalla(body, { signal } = {}) {
   let response;
 
   try {
-    response = await fetch(VALHALLA_ROUTE_URL, {
+    response = await fetch(url, {
       method: 'POST',
       signal: controller.signal,
       headers: {
@@ -288,36 +334,36 @@ async function fetchValhalla(body, { signal } = {}) {
   return response.json();
 }
 
-async function requestRouteSection(from, to, { signal } = {}) {
-  const cacheKey = [
-    'pedestrian-no-ferry',
-    `${from.latitude.toFixed(6)},${from.longitude.toFixed(6)}`,
-    `${to.latitude.toFixed(6)},${to.longitude.toFixed(6)}`,
-  ].join('|');
-  const cached = sectionCache.get(cacheKey);
+function buildSectionBody(
+  from,
+  to,
+  { ferryCost = false, excludePolygons = [], costingOptions = null } = {},
+) {
+  const body = {
+    locations: [
+      { lat: from.latitude, lon: from.longitude, type: 'break' },
+      { lat: to.latitude, lon: to.longitude, type: 'break' },
+    ],
+    costing: WALKING_COSTING,
+    costing_options: {
+      pedestrian: {
+        ...(costingOptions ?? {}),
+        use_ferry: 0.0,
+        ...(ferryCost ? { ferry_cost: FERRY_COST_PENALTY } : {}),
+      },
+    },
+    units: 'miles',
+    language: 'en-US',
+  };
 
-  if (cached) {
-    return cached;
+  if (excludePolygons.length > 0) {
+    body.exclude_polygons = excludePolygons;
   }
 
-  const payload = await fetchValhalla(
-    {
-      locations: [
-        { lat: from.latitude, lon: from.longitude, type: 'break' },
-        { lat: to.latitude, lon: to.longitude, type: 'break' },
-      ],
-      costing: WALKING_COSTING,
-      costing_options: {
-        pedestrian: {
-          use_ferry: 0.0,
-        },
-      },
-      units: 'miles',
-      language: 'en-US',
-    },
-    { signal },
-  );
+  return body;
+}
 
+function parseSectionPayload(payload) {
   const trip = payload?.trip;
 
   if (!trip || trip.status !== 0) {
@@ -347,28 +393,198 @@ async function requestRouteSection(from, to, { signal } = {}) {
   const directions = buildDirections(trip.legs ?? []);
   const ferryDirections = directions.filter(isFerryDirection);
 
-  if (trip.summary?.has_ferry || ferryDirections.length > 0) {
-    const error = routeError(
-      'A continuous land walking route is unavailable for this journey because it requires a ferry. Try adding a stop or choosing a different destination.',
-      'ERR_VALHALLA_FERRY_REQUIRED',
-    );
-    error.ferryDirections = ferryDirections;
-    throw error;
-  }
-
-  const result = {
+  return {
     coordinates,
     distanceMiles,
     durationSeconds,
     directions,
+    ferryDirections,
+    hasFerry: Boolean(trip.summary?.has_ferry) || ferryDirections.length > 0,
   };
+}
 
-  if (sectionCache.size >= SECTION_CACHE_LIMIT) {
-    sectionCache.delete(sectionCache.keys().next().value);
+function exclusionRingForFerry(ferryDirections, coordinates) {
+  const ferry = ferryDirections.find(
+    (direction) => direction.endShapeIndex > direction.beginShapeIndex,
+  );
+
+  if (!ferry) {
+    return null;
   }
-  sectionCache.set(cacheKey, result);
 
-  return result;
+  const ferryCoordinates = coordinates.slice(
+    ferry.beginShapeIndex,
+    ferry.endShapeIndex + 1,
+  );
+  const midpoint = ferryCoordinates[Math.floor(ferryCoordinates.length / 2)];
+
+  if (!midpoint) {
+    return null;
+  }
+
+  const d = EXCLUSION_RING_RADIUS_DEGREES;
+  const [longitude, latitude] = midpoint;
+
+  return [
+    [longitude - d, latitude - d],
+    [longitude + d, latitude - d],
+    [longitude + d, latitude + d],
+    [longitude - d, latitude + d],
+    [longitude - d, latitude - d],
+  ];
+}
+
+async function requestValhallaSection(from, to, { signal, costingOptions = null } = {}) {
+  const cacheKey = [
+    'valhalla-pedestrian-no-ferry',
+    JSON.stringify(costingOptions ?? {}),
+    `${from.latitude.toFixed(6)},${from.longitude.toFixed(6)}`,
+    `${to.latitude.toFixed(6)},${to.longitude.toFixed(6)}`,
+  ].join('|');
+  const cached = sectionCache.get(cacheKey);
+
+  if (cached) {
+    return cached;
+  }
+
+  const exclusionRings = [];
+  let lastFerryDirections = [];
+  let lastFerryResult = null;
+
+  for (let attempt = 0; attempt < MAX_FERRY_ATTEMPTS; attempt += 1) {
+    let payload;
+
+    try {
+      payload = await fetchValhalla(
+        VALHALLA_ROUTE_URL,
+        buildSectionBody(from, to, {
+          ferryCost: attempt > 0,
+          excludePolygons: exclusionRings,
+          costingOptions,
+        }),
+        { signal },
+      );
+    } catch (error) {
+      // Keep the ferry context when an exclusion retry dead-ends.
+      if (
+        attempt > 0 &&
+        lastFerryResult &&
+        ['ERR_VALHALLA_NO_ROUTE', 'ERR_VALHALLA_SNAP'].includes(error.code)
+      ) {
+        break;
+      }
+      throw error;
+    }
+
+    const parsed = parseSectionPayload(payload);
+
+    if (!parsed.hasFerry) {
+      const result = {
+        coordinates: parsed.coordinates,
+        distanceMiles: parsed.distanceMiles,
+        durationSeconds: parsed.durationSeconds,
+        directions: parsed.directions,
+      };
+
+      if (sectionCache.size >= SECTION_CACHE_LIMIT) {
+        sectionCache.delete(sectionCache.keys().next().value);
+      }
+      sectionCache.set(cacheKey, result);
+
+      return result;
+    }
+
+    lastFerryDirections = parsed.ferryDirections;
+    lastFerryResult = parsed;
+
+    if (exclusionRings.length >= MAX_EXCLUSION_RINGS) {
+      break;
+    }
+
+    const ring = exclusionRingForFerry(parsed.ferryDirections, parsed.coordinates);
+
+    if (!ring) {
+      if (attempt > 0) {
+        break;
+      }
+      continue;
+    }
+
+    exclusionRings.push(ring);
+  }
+
+  const error = routeError(
+    FERRY_UNAVAILABLE_MESSAGE,
+    'ERR_VALHALLA_FERRY_REQUIRED',
+  );
+  error.ferryDirections = lastFerryDirections;
+  error.ferryRoute = lastFerryResult;
+  throw error;
+}
+
+/**
+ * Provider-agnostic section request.
+ *
+ * ORS is primary when configured; Valhalla remains the fallback, including
+ * for its /locate-based shoreline recovery. A ferry result from ORS falls
+ * back to Valhalla rather than being returned to the caller.
+ */
+async function requestRouteSection(from, to, options = {}) {
+  if (PRIMARY_ROUTING_PROVIDER === 'ors' && !options.requireValhalla) {
+    const { requestOrsSection } = await import('./providers/orsProvider');
+
+    try {
+      return await requestOrsSection(from, to, options);
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        throw error;
+      }
+
+      try {
+        const result = await requestValhallaSection(from, to, options);
+        return { ...result, provider: 'valhalla', primaryError: error };
+      } catch (valhallaError) {
+        valhallaError.primaryError = error;
+        throw valhallaError;
+      }
+    }
+  }
+
+  const result = await requestValhallaSection(from, to, options);
+  return { ...result, provider: 'valhalla' };
+}
+
+async function locateNearbyEdge(location, { signal } = {}) {
+  const payload = await fetchValhalla(
+    VALHALLA_LOCATE_URL,
+    {
+      locations: [{ lat: location.latitude, lon: location.longitude }],
+      costing: WALKING_COSTING,
+    },
+    { signal },
+  );
+
+  const edges = Array.isArray(payload) ? payload[0]?.edges ?? [] : [];
+  let nearest = null;
+
+  edges.forEach((edge) => {
+    const snapped = {
+      latitude: Number(edge.correlated_lat),
+      longitude: Number(edge.correlated_lon),
+    };
+
+    if (!Number.isFinite(snapped.latitude) || !Number.isFinite(snapped.longitude)) {
+      return;
+    }
+
+    const distance = distanceMeters(location, snapped);
+
+    if (!nearest || distance < nearest.distanceMeters) {
+      nearest = { ...snapped, distanceMeters: distance };
+    }
+  });
+
+  return nearest;
 }
 
 function bearingBetween(a, b) {
@@ -380,6 +596,335 @@ function bearingBetween(a, b) {
     Math.cos(lat1) * Math.sin(lat2) -
     Math.sin(lat1) * Math.cos(lat2) * Math.cos(deltaLon);
   return (Math.atan2(y, x) * 180) / Math.PI;
+}
+
+function destinationPoint(location, bearingDegrees, distanceKm) {
+  const angularDistance = (distanceKm * 1000) / EARTH_RADIUS_METERS;
+  const bearing = toRadians(bearingDegrees);
+  const latitude = toRadians(location.latitude);
+  const longitude = toRadians(location.longitude);
+
+  const nextLatitude = Math.asin(
+    Math.sin(latitude) * Math.cos(angularDistance) +
+      Math.cos(latitude) * Math.sin(angularDistance) * Math.cos(bearing),
+  );
+  const nextLongitude =
+    longitude +
+    Math.atan2(
+      Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(latitude),
+      Math.cos(angularDistance) - Math.sin(latitude) * Math.sin(nextLatitude),
+    );
+
+  return {
+    latitude: (nextLatitude * 180) / Math.PI,
+    longitude: (((nextLongitude * 180) / Math.PI + 540) % 360) - 180,
+  };
+}
+
+function shoreCellKey(location) {
+  return `${Math.round(location.latitude / SHORE_CELL_DEGREES)}:${Math.round(
+    location.longitude / SHORE_CELL_DEGREES,
+  )}`;
+}
+
+async function requestShoreSection(from, to, { signal, counter, costingOptions = null }) {
+  if (counter.count >= SHORE_MAX_REQUESTS) {
+    return null;
+  }
+  counter.count += 1;
+
+  const payload = await fetchValhalla(
+    VALHALLA_ROUTE_URL,
+    buildSectionBody(from, to, { costingOptions }),
+    { signal },
+  );
+  const parsed = parseSectionPayload(payload);
+
+  if (parsed.hasFerry) {
+    const error = routeError(
+      FERRY_UNAVAILABLE_MESSAGE,
+      'ERR_VALHALLA_FERRY_REQUIRED',
+    );
+    error.ferryDirections = parsed.ferryDirections;
+    throw error;
+  }
+
+  return {
+    coordinates: parsed.coordinates,
+    distanceMiles: parsed.distanceMiles,
+    durationSeconds: parsed.durationSeconds,
+    directions: parsed.directions,
+    provider: 'valhalla',
+  };
+}
+
+/**
+ * Bounded shoreline walk used when the direct corridor is blocked by water.
+ *
+ * It keeps the confirmed land prefix up to the ferry boarding point, probes
+ * rotated directions around the shore, records visited cells, and does the
+ * same from the destination. The two networks are joined with a normal
+ * pedestrian request; the destination-side chain is then re-routed forward so
+ * every returned direction is in travel order.
+ */
+async function shoreEscape({
+  from,
+  to,
+  ferryError,
+  signal,
+  progress,
+  onProgress,
+  costingOptions = null,
+}) {
+  const counter = { count: 0 };
+  const forwardVisited = new Set();
+  const backwardVisited = new Set();
+  let forwardBeam = [{ frontier: from, sections: [] }];
+  let backwardBeam = [{ frontier: to, frontiers: [to] }];
+
+  const noteProgress = () => {
+    progress.completed += 1;
+    if (progress.completed > progress.total) {
+      progress.total = progress.completed;
+    }
+    onProgress?.({ ...progress });
+  };
+
+  const trackedShoreSection = async (a, b) => {
+    try {
+      return await requestShoreSection(a, b, { signal, counter, costingOptions });
+    } finally {
+      noteProgress();
+    }
+  };
+
+  forwardVisited.add(shoreCellKey(from));
+  backwardVisited.add(shoreCellKey(to));
+
+  const ferry = ferryError?.ferryRoute?.ferryDirections?.[0];
+  const ferryCoordinates = ferryError?.ferryRoute?.coordinates;
+
+  if (ferry && ferryCoordinates && ferry.beginShapeIndex > 0) {
+    const landEnd = coordinateToLocation(ferryCoordinates[ferry.beginShapeIndex]);
+    try {
+      const prefix = await trackedShoreSection(from, landEnd);
+      if (prefix) {
+        const prefixFrontier = coordinateToLocation(
+          prefix.coordinates[prefix.coordinates.length - 1],
+        );
+        forwardBeam = [{ frontier: prefixFrontier, sections: [prefix] }];
+        forwardVisited.add(shoreCellKey(landEnd));
+        forwardVisited.add(shoreCellKey(prefixFrontier));
+      }
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        throw error;
+      }
+    }
+  }
+
+  const tryConnect = async () => {
+    const pairs = [];
+
+    forwardBeam.forEach((forward) => {
+      backwardBeam.forEach((backward) => {
+        const gap = distanceMeters(forward.frontier, backward.frontier);
+        if (gap <= MAX_DIRECT_KM * 1000) {
+          pairs.push({ forward, backward, gap });
+        }
+      });
+    });
+
+    pairs.sort((a, b) => a.gap - b.gap);
+
+    for (const pair of pairs.slice(0, 2)) {
+      if (counter.count >= SHORE_MAX_REQUESTS) {
+        return null;
+      }
+
+      let connection;
+      try {
+        connection = await trackedShoreSection(
+          pair.forward.frontier,
+          pair.backward.frontier,
+        );
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          throw error;
+        }
+        continue;
+      }
+      if (!connection) {
+        continue;
+      }
+
+      const backwardSections = [];
+      const reversed = [...pair.backward.frontiers].reverse();
+      let failed = false;
+
+      for (let index = 0; index < reversed.length - 1; index += 1) {
+        try {
+          const section = await trackedShoreSection(
+            reversed[index],
+            reversed[index + 1],
+          );
+          if (!section) {
+            failed = true;
+            break;
+          }
+          backwardSections.push(section);
+        } catch (error) {
+          if (error.name === 'AbortError') {
+            throw error;
+          }
+          failed = true;
+          break;
+        }
+      }
+
+      if (failed) {
+        continue;
+      }
+
+      const all = [...pair.forward.sections, connection, ...backwardSections];
+      return all.map((result, index) => ({
+        result,
+        endsAtUserStop: index === all.length - 1,
+      }));
+    }
+
+    return null;
+  };
+
+  const expandBeam = async (beam, target, visited, isForward) => {
+    const oppositeBeam = isForward ? backwardBeam : forwardBeam;
+    const children = [];
+
+    for (const node of beam) {
+      const targetBearing = bearingBetween(
+        [node.frontier.longitude, node.frontier.latitude],
+        [target.longitude, target.latitude],
+      );
+      const candidates = SHORE_ANGLES.map((angle) => {
+        const probe = destinationPoint(
+          node.frontier,
+          targetBearing + angle,
+          SHORE_PROBE_KM,
+        );
+        return {
+          probe,
+          key: shoreCellKey(probe),
+          distanceToOpposite: Math.min(
+            ...oppositeBeam.map((other) =>
+              distanceMeters(probe, other.frontier),
+            ),
+          ),
+        };
+      }).sort((a, b) => a.distanceToOpposite - b.distanceToOpposite);
+
+      let branches = 0;
+
+      for (const candidate of candidates.slice(0, SHORE_BRANCH_ATTEMPTS)) {
+        if (branches >= 1) {
+          break;
+        }
+        if (visited.has(candidate.key) || counter.count >= SHORE_MAX_REQUESTS) {
+          continue;
+        }
+        visited.add(candidate.key);
+
+        try {
+          const section = await trackedShoreSection(
+            node.frontier,
+            candidate.probe,
+          );
+          if (!section) {
+            break;
+          }
+          const nextFrontier = coordinateToLocation(
+            section.coordinates[section.coordinates.length - 1],
+          );
+          visited.add(shoreCellKey(nextFrontier));
+          children.push(
+            isForward
+              ? {
+                  frontier: nextFrontier,
+                  sections: [...node.sections, section],
+                }
+              : {
+                  frontier: nextFrontier,
+                  frontiers: [...node.frontiers, nextFrontier],
+                },
+          );
+          branches += 1;
+        } catch (error) {
+          if (error.name === 'AbortError') {
+            throw error;
+          }
+          if (
+            ![
+              'ERR_VALHALLA_FERRY_REQUIRED',
+              'ERR_VALHALLA_SNAP',
+              'ERR_VALHALLA_NO_ROUTE',
+              'ERR_VALHALLA_MAX_DISTANCE',
+            ].includes(error.code)
+          ) {
+            throw error;
+          }
+        }
+      }
+    }
+
+    return children
+      .map((child) => ({
+        child,
+        score: Math.min(
+          ...oppositeBeam.map((other) =>
+            distanceMeters(child.frontier, other.frontier),
+          ),
+        ),
+      }))
+      .sort((a, b) => a.score - b.score)
+      .slice(0, SHORE_BEAM_WIDTH)
+      .map((entry) => entry.child);
+  };
+
+  for (
+    let step = 0;
+    step < SHORE_MAX_STEPS && counter.count < SHORE_MAX_REQUESTS;
+    step += 1
+  ) {
+    const nextForward = await expandBeam(forwardBeam, to, forwardVisited, true);
+    if (nextForward.length > 0) {
+      forwardBeam = nextForward;
+    }
+
+    const afterForward = await tryConnect();
+    if (afterForward) {
+      return afterForward;
+    }
+
+    const nextBackward = await expandBeam(
+      backwardBeam,
+      from,
+      backwardVisited,
+      false,
+    );
+    if (nextBackward.length > 0) {
+      backwardBeam = nextBackward;
+    }
+
+    const afterBackward = await tryConnect();
+    if (afterBackward) {
+      return afterBackward;
+    }
+
+    if (nextForward.length === 0 && nextBackward.length === 0) {
+      break;
+    }
+  }
+
+  throw ferryError;
 }
 
 function sampleBearing(coordinates, fromEnd) {
@@ -469,8 +1014,12 @@ function nearestCoordinate(coordinates, point) {
   return nearest;
 }
 
-async function trackSectionRequest(from, to, { signal, progress, onProgress }) {
-  const result = await requestRouteSection(from, to, { signal });
+async function trackSectionRequest(from, to, { signal, progress, onProgress, costingOptions = null, requireValhalla = false }) {
+  const result = await requestRouteSection(from, to, {
+    signal,
+    costingOptions,
+    requireValhalla,
+  });
   progress.completed += 1;
   if (progress.completed > progress.total) {
     progress.total = progress.completed;
@@ -533,7 +1082,63 @@ async function repairBacktrackBoundary(sections, nextSection, context) {
   }
 }
 
-async function routeLeg(from, to, { signal, progress, onProgress }) {
+async function routeFinalSectionWithSplit(
+  from,
+  to,
+  { signal, progress, onProgress, costingOptions = null, requireValhalla = false },
+  depth = 0,
+) {
+  try {
+    const result = await requestRouteSection(from, to, {
+      signal,
+      costingOptions,
+      requireValhalla,
+    });
+    progress.completed += 1;
+    if (progress.completed > progress.total) {
+      progress.total = progress.completed;
+    }
+    onProgress?.({ ...progress });
+    return [{ result, endsAtUserStop: true }];
+  } catch (error) {
+    if (
+      depth >= 2 ||
+      !['ERR_VALHALLA_SNAP', 'ERR_VALHALLA_NO_ROUTE', 'ERR_VALHALLA_MAX_DISTANCE'].includes(
+        error.code,
+      ) ||
+      distanceMeters(from, to) < 5000
+    ) {
+      throw error;
+    }
+
+    const midpoint = interpolate(from, to, 0.5);
+    const first = await routeFinalSectionWithSplit(
+      from,
+      midpoint,
+      { signal, progress, onProgress, costingOptions, requireValhalla },
+      depth + 1,
+    );
+    const second = await routeFinalSectionWithSplit(
+      midpoint,
+      to,
+      { signal, progress, onProgress, costingOptions, requireValhalla },
+      depth + 1,
+    );
+
+    first[first.length - 1] = {
+      ...first[first.length - 1],
+      endsAtUserStop: false,
+    };
+
+    return [...first, ...second];
+  }
+}
+
+async function routeLeg(
+  from,
+  to,
+  { signal, progress, onProgress, costingOptions = null, requireValhalla = false },
+) {
   const sections = [];
   let current = from;
   let ratio = 1.2;
@@ -556,20 +1161,41 @@ async function routeLeg(from, to, { signal, progress, onProgress }) {
     );
     let accepted = null;
     let lastError = null;
+    let lateralKm = 0;
+    let allowRepeat = false;
+    let forcedCandidate = null;
+    let snapLookupAttempted = false;
+    const triedCandidates = new Set();
     const previousCoordinates =
       sections.length > 0 ? sections[sections.length - 1].result.coordinates : null;
 
     for (let attempt = 0; attempt < MAX_PROBE_ATTEMPTS; attempt += 1) {
-      const candidate = interpolate(current, to, probeKm / remainingKm);
+      const base = interpolate(current, to, probeKm / remainingKm);
+      const candidate =
+        forcedCandidate ?? (lateralKm ? offsetProbe(base, current, to, lateralKm) : base);
+      forcedCandidate = null;
+      const candidateKey = `${candidate.latitude.toFixed(6)},${candidate.longitude.toFixed(6)}`;
+
+      if (triedCandidates.has(candidateKey) && !allowRepeat) {
+        break;
+      }
+      triedCandidates.add(candidateKey);
+      allowRepeat = false;
 
       try {
-        const section = await requestRouteSection(current, candidate, { signal });
+        const section = await requestRouteSection(current, candidate, {
+          signal,
+          costingOptions,
+          requireValhalla,
+        });
 
         if (previousCoordinates && isBacktracking(previousCoordinates, section.coordinates)) {
           const repaired = await repairBacktrackBoundary(sections, section, {
             signal,
             progress,
             onProgress,
+            costingOptions,
+            requireValhalla,
           });
 
           if (repaired) {
@@ -601,23 +1227,86 @@ async function routeLeg(from, to, { signal, progress, onProgress }) {
 
         lastError = error;
 
-        if (
-          [
-            'ERR_VALHALLA_MAX_DISTANCE',
-            'ERR_VALHALLA_SNAP',
-            'ERR_VALHALLA_NO_ROUTE',
-            'ERR_VALHALLA_FERRY_REQUIRED',
-          ].includes(error.code)
-        ) {
-          probeKm = Math.max(MIN_PROBE_KM, probeKm * PROBE_SHRINK_FACTOR);
-          continue;
+        if (error.code === 'ERR_VALHALLA_SNAP') {
+          if (snapLookupAttempted) {
+            throw routeError(
+              'No pedestrian-accessible path was found near an intermediate waypoint. Try a different start, destination, or add a stop.',
+              'ERR_VALHALLA_SNAP_UNRECOVERABLE',
+            );
+          }
+
+          snapLookupAttempted = true;
+
+          let snapped = null;
+          try {
+            snapped = await locateNearbyEdge(candidate, { signal });
+          } catch (locateError) {
+            if (locateError.name === 'AbortError') {
+              throw locateError;
+            }
+          }
+
+          if (snapped && snapped.distanceMeters <= MAX_SNAP_RECOVERY_METERS) {
+            const snappedKey = `${snapped.latitude.toFixed(6)},${snapped.longitude.toFixed(6)}`;
+            if (snappedKey !== candidateKey && !triedCandidates.has(snappedKey)) {
+              forcedCandidate = {
+                latitude: snapped.latitude,
+                longitude: snapped.longitude,
+              };
+              continue;
+            }
+          }
+
+          throw routeError(
+            snapped
+              ? `No pedestrian-accessible path was found near an intermediate waypoint (nearest edge ${Math.round(
+                  snapped.distanceMeters,
+                )} m away). Try a different start, destination, or add a stop.`
+              : 'No pedestrian-accessible path was found near an intermediate waypoint. Try a different start, destination, or add a stop.',
+            'ERR_VALHALLA_SNAP_UNRECOVERABLE',
+          );
         }
 
-        throw error;
+        const action = RETRY_PLANS[error.code]?.[attempt];
+
+        if (!action) {
+          break;
+        }
+
+        if (action === 'shrink') {
+          probeKm = Math.max(MIN_PROBE_KM, probeKm * PROBE_SHRINK_FACTOR);
+          lateralKm = 0;
+        } else if (action === 'lateral' || action === 'lateralOpposite') {
+          const offset = Math.min(6, Math.max(1, probeKm * 0.12));
+          lateralKm = action === 'lateral' ? offset : -offset;
+        } else if (action === 'same') {
+          allowRepeat = true;
+        }
       }
     }
 
     if (!accepted) {
+      if (lastError?.code === 'ERR_VALHALLA_FERRY_REQUIRED') {
+        const escaped = await shoreEscape({
+          from: current,
+          to,
+          ferryError: lastError,
+          signal,
+          progress,
+          onProgress,
+          costingOptions,
+        });
+        sections.push(...escaped);
+        return sections;
+      }
+
+      if (lastError?.code === 'ERR_VALHALLA_NO_ROUTE') {
+        throw routeError(
+          'The walking network appears disconnected between these stops. Try a different start, destination, or add a stop.',
+          'ERR_VALHALLA_DISCONNECTED',
+        );
+      }
+
       throw (
         lastError ??
         routeError(
@@ -654,13 +1343,33 @@ async function routeLeg(from, to, { signal, progress, onProgress }) {
     onProgress?.({ ...progress });
   }
 
-  const finalSection = await requestRouteSection(current, to, { signal });
-  sections.push({ result: finalSection, endsAtUserStop: true });
-  progress.completed += 1;
-  if (progress.completed > progress.total) {
-    progress.total = progress.completed;
+  let finalSections;
+
+  try {
+    finalSections = await routeFinalSectionWithSplit(current, to, {
+      signal,
+      progress,
+      onProgress,
+      costingOptions,
+      requireValhalla,
+    });
+  } catch (error) {
+    if (error.code === 'ERR_VALHALLA_NO_ROUTE') {
+      throw routeError(
+        'The walking network appears disconnected between these stops. Try a different start, destination, or add a stop.',
+        'ERR_VALHALLA_DISCONNECTED',
+      );
+    }
+    if (error.code === 'ERR_VALHALLA_SNAP') {
+      throw routeError(
+        'No pedestrian-accessible path was found near the destination. Choose a nearby location.',
+        'ERR_VALHALLA_SNAP_UNRECOVERABLE',
+      );
+    }
+    throw error;
   }
-  onProgress?.({ ...progress });
+
+  sections.push(...finalSections);
 
   return sections;
 }
@@ -744,7 +1453,7 @@ function validateRouteGeometry(coordinates, stops) {
 
 export async function getWalkingRoute(
   { start, destination, waypoints = [] },
-  { signal, onProgress } = {},
+  { signal, onProgress, costingOptions = null } = {},
 ) {
   const stops = [start, ...(Array.isArray(waypoints) ? waypoints : []), destination];
 
@@ -752,12 +1461,14 @@ export async function getWalkingRoute(
     throw new Error('Choose valid locations for every stop.');
   }
 
-  const cacheKey = [
-    'pedestrian-no-ferry',
-    stops
-      .map((stop) => `${stop.latitude.toFixed(6)},${stop.longitude.toFixed(6)}`)
-      .join('|'),
-  ].join('::');
+  const requireValhalla = Boolean(
+    costingOptions && Object.keys(costingOptions).length > 0,
+  );
+  const costingKey = JSON.stringify(costingOptions ?? {});
+  const stopsKey = stops
+    .map((stop) => `${stop.latitude.toFixed(6)},${stop.longitude.toFixed(6)}`)
+    .join('|');
+  const cacheKey = `${PRIMARY_ROUTING_PROVIDER}::${costingKey}::${stopsKey}`;
   const cached = routeCache.get(cacheKey);
 
   if (cached) {
@@ -782,6 +1493,8 @@ export async function getWalkingRoute(
       signal,
       progress,
       onProgress,
+      costingOptions,
+      requireValhalla,
     });
     sectionEntries.push(...legSections);
   }
@@ -796,6 +1509,11 @@ export async function getWalkingRoute(
   }
 
   validateRouteGeometry(assembled.coordinates, stops);
+
+  const providers = new Set(
+    sectionEntries.map((entry) => entry.result.provider ?? 'valhalla'),
+  );
+  const provider = providers.size === 1 ? [...providers][0] : 'mixed';
 
   const route = {
     geometry: {
@@ -812,12 +1530,17 @@ export async function getWalkingRoute(
     durationSeconds: assembled.durationSeconds,
     directions: assembled.directions,
     sectionCount: progress.completed,
+    provider,
   };
 
-  if (routeCache.size >= ROUTE_CACHE_LIMIT) {
-    routeCache.delete(routeCache.keys().next().value);
+  // Never cache a mixed-provider route under a single provider key.
+  if (provider !== 'mixed') {
+    const resultKey = `${provider}::${costingKey}::${stopsKey}`;
+    if (routeCache.size >= ROUTE_CACHE_LIMIT) {
+      routeCache.delete(routeCache.keys().next().value);
+    }
+    routeCache.set(resultKey, route);
   }
-  routeCache.set(cacheKey, route);
 
   return route;
 }

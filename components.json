@@ -1,0 +1,35 @@
+{
+  "$schema": "https://expokit.in/schema.json",
+  "aliases": {
+    "components": "@/components",
+    "lib": "@/lib",
+    "hooks": "@/hooks"
+  },
+  "paths": {
+    "components": "src/components",
+    "lib": "src/lib",
+    "hooks": "src/hooks",
+    "app": "src/app"
+  },
+  "installed": {
+    "drawer": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "progress-steps": {
+      "version": "0.7.0",
+      "kitVersion": 6
+    },
+    "skeleton": {
+      "version": "0.7.0",
+      "kitVersion": 6
+    }
+  },
+  "files": {
+    "src/components/ui/drawer.js": "dc273a8b666d70cd31390b8c5093747061582a916de4c6970fd0bacaa08e4ba2",
+    "src/lib/kit.js": "39c42ff0b7039fe9aba81f9bf230df81f26a9ec2eb2287337625adc71561a334",
+    "src/components/ui/progress-steps.js": "924f9917a9adb3ecaedb178b83632f61d222b753523a3956ddc05edf97b92db4",
+    "src/components/ui/skeleton.tsx": "a6b5ef43ab79bde7fcf1f3ba3c447c9c5e94de068dd2481589ddaa96eaf83bf5",
+    "src/lib/kit.tsx": "39c42ff0b7039fe9aba81f9bf230df81f26a9ec2eb2287337625adc71561a334"
+  }
+}

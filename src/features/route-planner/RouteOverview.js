@@ -11,16 +11,8 @@ import {
 } from 'react-native';
 
 import { useAuth } from '../../providers/AuthProvider';
-import {
-  buttons,
-  colors,
-  fontSizes,
-  fontWeights,
-  inputs,
-  spacing,
-  surfaces,
-  textStyles,
-} from '../../theme';
+import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { fontSizes, fontWeights, spacing } from '../../theme';
 import { buildSavedRoutePayload } from '../saved-routes/savedRouteMapping';
 import { useSaveRoute } from '../saved-routes/useSavedRoutes';
 import { formatDistanceMiles, formatDuration } from './routeFormatting';
@@ -64,6 +56,9 @@ export function RouteOverview({
   canSave = true,
 }) {
   const { user } = useAuth();
+  const { theme } = useTheme();
+  const { buttons, colors, inputs, surfaces, textStyles } = theme;
+  const styles = useThemedStyles(createStyles);
   const saveMutation = useSaveRoute(user?.id);
   const [directionsOpen, setDirectionsOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
@@ -272,8 +267,9 @@ export function RouteOverview({
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
+const createStyles = ({ colors }) =>
+  StyleSheet.create({
+    card: {
     gap: spacing.md,
   },
   stats: {
@@ -292,7 +288,7 @@ const styles = StyleSheet.create({
   statDivider: {
     width: StyleSheet.hairlineWidth,
     alignSelf: 'stretch',
-    backgroundColor: colors.separator,
+    backgroundColor: colors.divider,
   },
   places: {
     gap: spacing.xs,
@@ -311,7 +307,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   waypointDot: {
-    backgroundColor: colors.secondary,
+    backgroundColor: colors.primaryHighlight,
   },
   endDot: {
     backgroundColor: colors.error,
@@ -369,7 +365,7 @@ const styles = StyleSheet.create({
   directions: {
     paddingTop: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.separator,
+    borderTopColor: colors.divider,
   },
   directionsHeader: {
     flexDirection: 'row',
@@ -398,7 +394,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.primaryLight,
+    backgroundColor: colors.surfaceInset,
   },
   directionText: {
     flex: 1,

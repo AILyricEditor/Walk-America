@@ -1,17 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import {
-  buttons,
-  colors,
-  fontSizes,
-  fontWeights,
-  radii,
-  spacing,
-  surfaces,
-  textStyles,
-} from '../../theme';
+import { AnimatedNumber, Badge, Button, Card, LoadingState } from '../../components';
+import { useHealthSettings } from '../../providers/HealthSettingsProvider';
+import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { fontSizes, fontWeights, spacing } from '../../theme';
 import { getPermissionStatus, isAvailable, requestStepsPermission } from './health';
 import { useDailySteps } from './useDailySteps';
 import { toLocalDateString } from './validation';
@@ -28,28 +22,6 @@ const PERMISSION = {
   DENIED: 'denied',
 };
 
-const TONES = {
-  connected: {
-    background: colors.primaryLight,
-    dot: colors.success,
-    text: colors.primaryDark,
-  },
-  pending: {
-    background: colors.secondaryLight,
-    dot: colors.secondary,
-    text: colors.warning,
-  },
-  muted: {
-    background: colors.surfaceMuted,
-    dot: colors.textMuted,
-    text: colors.textMuted,
-  },
-};
-
-function formatNumber(value) {
-  return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-}
-
 function formatRefreshTime(timestamp) {
   if (!timestamp) {
     return null;
@@ -61,16 +33,11 @@ function formatRefreshTime(timestamp) {
   return `${hours}:${minutes}`;
 }
 
-function StatusPill({ label, tone }) {
-  return (
-    <View style={[styles.pill, { backgroundColor: tone.background }]}>
-      <View style={[styles.pillDot, { backgroundColor: tone.dot }]} />
-      <Text style={[styles.pillText, { color: tone.text }]}>{label}</Text>
-    </View>
-  );
-}
-
 function ErrorMessage({ children }) {
+  const { theme } = useTheme();
+  const { colors, textStyles } = theme;
+  const styles = useThemedStyles(createStyles);
+
   return (
     <View style={styles.messageRow}>
       <Ionicons name="alert-circle-outline" size={16} color={colors.error} />
@@ -79,7 +46,11 @@ function ErrorMessage({ children }) {
   );
 }
 
-export function HealthConnectCard() {
+export function HealthConnectCard({ style }) {
+  const { theme } = useTheme();
+  const { colors, textStyles } = theme;
+  const styles = useThemedStyles(createStyles);
+  const { simulateStepsEnabled } = useHealthSettings();
   const today = toLocalDateString();
   const [availability, setAvailability] = useState({
     status: AVAILABILITY.CHECKING,
@@ -89,9 +60,16 @@ export function HealthConnectCard() {
   const [error, setError] = useState(null);
   const [connecting, setConnecting] = useState(false);
 
+  // The simulated source only applies when Health Connect is unavailable
+  // and the setting is on; a real connection always wins.
+  const simulateSteps =
+    simulateStepsEnabled && availability.status === AVAILABILITY.UNAVAILABLE;
+
   const stepsQuery = useDailySteps(today, {
     enabled:
-      availability.status === AVAILABILITY.READY && permission === PERMISSION.GRANTED,
+      simulateSteps ||
+      (availability.status === AVAILABILITY.READY && permission === PERMISSION.GRANTED),
+    simulate: simulateSteps,
   });
 
   const checkConnection = useCallback(async () => {
@@ -152,32 +130,34 @@ export function HealthConnectCard() {
   const lastRefresh = formatRefreshTime(stepsQuery.dataUpdatedAt);
   const steps = stepsQuery.data?.steps;
 
-  let pill = { label: 'Checking', tone: TONES.muted };
-  if (availability.status === AVAILABILITY.UNAVAILABLE) {
-    pill = { label: 'Unavailable', tone: TONES.muted };
+  let pill = { label: 'Checking', tone: 'neutral' };
+  if (simulateSteps) {
+    pill = { label: 'Simulated', tone: 'warning' };
+  } else if (availability.status === AVAILABILITY.UNAVAILABLE) {
+    pill = { label: 'Unavailable', tone: 'neutral' };
   } else if (isConnected) {
-    pill = { label: 'Connected', tone: TONES.connected };
+    pill = { label: 'Connected', tone: 'success' };
   } else if (permission === PERMISSION.DENIED) {
-    pill = { label: 'Not connected', tone: TONES.pending };
+    pill = { label: 'Not connected', tone: 'warning' };
   }
 
   return (
-    <View style={[surfaces.card, styles.card]}>
+    <Card style={[styles.card, style]}>
       <View style={styles.header}>
         <View style={styles.titleRow}>
           <View style={styles.iconBadge}>
             <Ionicons name="heart-outline" size={18} color={colors.primary} />
           </View>
-          <Text style={textStyles.subheading}>Health Connect</Text>
+          <View style={styles.titleText}>
+            <Text style={textStyles.subheading}>Health Connect</Text>
+            <Text style={textStyles.caption}>Android activity data</Text>
+          </View>
         </View>
-        <StatusPill label={pill.label} tone={pill.tone} />
+        <Badge label={pill.label} tone={pill.tone} dot />
       </View>
 
       {availability.status === AVAILABILITY.CHECKING ? (
-        <View style={styles.loadingRow}>
-          <ActivityIndicator size="small" color={colors.primary} />
-          <Text style={textStyles.bodyMuted}>Checking Health Connect…</Text>
-        </View>
+        <LoadingState message="Checking Health Connect…" inline />
       ) : null}
 
       {availability.status === AVAILABILITY.UNAVAILABLE ? (
@@ -189,13 +169,45 @@ export function HealthConnectCard() {
         </View>
       ) : null}
 
+      {simulateSteps ? (
+        <>
+          <View style={styles.stepsRow}>
+            <View style={styles.stepsBlock}>
+              {stepsQuery.isLoading ? (
+                <LoadingState message="Loading simulated steps…" inline />
+              ) : null}
+
+              {stepsQuery.isError ? (
+                <ErrorMessage>{stepsQuery.error.message}</ErrorMessage>
+              ) : null}
+
+              {stepsQuery.isSuccess && typeof steps === 'number' ? (
+                <>
+                  <AnimatedNumber
+                    value={steps}
+                    style={styles.stepsValue}
+                    fromZeroOnMount
+                  />
+                  <Text style={textStyles.caption}>simulated steps today</Text>
+                </>
+              ) : null}
+            </View>
+          </View>
+
+          <View style={styles.permissionRow}>
+            <Ionicons name="flask-outline" size={16} color={colors.warning} />
+            <Text style={[textStyles.caption, styles.messageText]}>
+              Showing a random step count because Health Connect is unavailable and
+              simulation is enabled in Settings.
+            </Text>
+          </View>
+        </>
+      ) : null}
+
       {availability.status === AVAILABILITY.READY ? (
         <>
           {permission === PERMISSION.CHECKING ? (
-            <View style={styles.loadingRow}>
-              <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={textStyles.bodyMuted}>Checking step permission…</Text>
-            </View>
+            <LoadingState message="Checking step permission…" inline />
           ) : null}
 
           {permission === PERMISSION.DENIED ? (
@@ -204,194 +216,166 @@ export function HealthConnectCard() {
                 Connect Health Connect to read your daily steps.
               </Text>
               <View style={styles.permissionRow}>
-                <Ionicons name="close-circle" size={16} color={colors.secondary} />
-                <Text style={textStyles.caption}>READ_STEPS permission is not granted.</Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                disabled={connecting}
-                onPress={handleConnect}
-                style={({ pressed }) => [
-                  buttons.base,
-                  buttons.primary,
-                  connecting && buttons.disabled,
-                  pressed && styles.pressed,
-                ]}
-              >
-                {connecting ? (
-                  <ActivityIndicator size="small" color={colors.textInverse} />
-                ) : (
-                  <Ionicons name="link-outline" size={18} color={colors.textInverse} />
-                )}
-                <Text style={buttons.label}>
-                  {connecting ? 'Connecting…' : 'Connect Health Connect'}
+                <Ionicons name="close-circle" size={16} color={colors.warning} />
+                <Text style={textStyles.caption}>
+                  READ_STEPS permission is not granted.
                 </Text>
-              </Pressable>
+              </View>
+              <Button
+                label={connecting ? 'Connecting…' : 'Connect Health Connect'}
+                icon="link-outline"
+                loading={connecting}
+                onPress={handleConnect}
+              />
             </>
           ) : null}
 
           {isConnected ? (
             <>
-              <View style={styles.stepsBlock}>
-                {stepsQuery.isLoading ? (
-                  <View style={styles.loadingRow}>
-                    <ActivityIndicator size="small" color={colors.primary} />
-                    <Text style={textStyles.bodyMuted}>Loading today&apos;s steps…</Text>
-                  </View>
-                ) : null}
+              <View style={styles.stepsRow}>
+                <View style={styles.stepsBlock}>
+                  {stepsQuery.isLoading ? (
+                    <LoadingState message="Loading today's steps…" inline />
+                  ) : null}
 
-                {stepsQuery.isError ? (
-                  <ErrorMessage>{stepsQuery.error.message}</ErrorMessage>
-                ) : null}
+                  {stepsQuery.isError ? (
+                    <ErrorMessage>{stepsQuery.error.message}</ErrorMessage>
+                  ) : null}
 
-                {stepsQuery.isSuccess && steps === null ? (
-                  <Text style={textStyles.bodyMuted}>No steps recorded today yet.</Text>
-                ) : null}
+                  {stepsQuery.isSuccess && steps === null ? (
+                    <Text style={textStyles.bodyMuted}>
+                      No steps recorded today yet.
+                    </Text>
+                  ) : null}
 
-                {stepsQuery.isSuccess && typeof steps === 'number' ? (
-                  <View>
-                    <Text style={styles.stepsValue}>{formatNumber(steps)}</Text>
-                    <Text style={textStyles.caption}>steps today</Text>
-                  </View>
-                ) : null}
+                  {stepsQuery.isSuccess && typeof steps === 'number' ? (
+                    <>
+                      <AnimatedNumber
+                        value={steps}
+                        style={styles.stepsValue}
+                        fromZeroOnMount
+                      />
+                      <Text style={textStyles.caption}>steps today</Text>
+                    </>
+                  ) : null}
+                </View>
               </View>
 
               <View style={styles.permissionRow}>
                 <Ionicons name="checkmark-circle" size={16} color={colors.success} />
-                <Text style={textStyles.caption}>READ_STEPS permission granted.</Text>
+                <Text style={textStyles.caption}>
+                  READ_STEPS permission granted.
+                </Text>
               </View>
 
               {lastRefresh ? (
-                <Text style={textStyles.caption}>Last refreshed at {lastRefresh}.</Text>
+                <Text style={textStyles.caption}>
+                  Last refreshed at {lastRefresh}.
+                </Text>
               ) : null}
 
-              <Pressable
-                accessibilityRole="button"
-                disabled={stepsQuery.isFetching}
+              <Button
+                variant="secondary"
+                label={stepsQuery.isFetching ? 'Refreshing…' : 'Refresh steps'}
+                icon="refresh"
+                loading={stepsQuery.isFetching}
                 onPress={() => stepsQuery.refetch()}
-                style={({ pressed }) => [
-                  buttons.base,
-                  buttons.outline,
-                  stepsQuery.isFetching && buttons.disabled,
-                  pressed && styles.pressed,
-                ]}
-              >
-                {stepsQuery.isFetching ? (
-                  <ActivityIndicator size="small" color={colors.primary} />
-                ) : (
-                  <Ionicons name="refresh" size={18} color={colors.primary} />
-                )}
-                <Text style={buttons.outlineLabel}>
-                  {stepsQuery.isFetching ? 'Refreshing…' : 'Refresh Steps'}
-                </Text>
-              </Pressable>
+              />
             </>
           ) : null}
 
           {error ? <ErrorMessage>{error}</ErrorMessage> : null}
 
-          <View style={styles.guidance}>
-            <Ionicons
-              name="information-circle-outline"
-              size={16}
-              color={colors.textMuted}
-            />
-            <Text style={[textStyles.caption, styles.guidanceText]}>
-              Using Samsung Health? Open Samsung Health → Settings → Health Connect and
-              allow steps to sync. Galaxy Watch data reaches Health Connect through
-              Samsung Health.
-            </Text>
-          </View>
+          <Card variant="inset" style={styles.guidance}>
+            <View style={styles.guidanceRow}>
+              <Ionicons
+                name="information-circle-outline"
+                size={16}
+                color={colors.textMuted}
+              />
+              <Text style={[textStyles.caption, styles.guidanceText]}>
+                Using Samsung Health? Open Samsung Health → Settings → Health Connect
+                and allow steps to sync. Galaxy Watch data reaches Health Connect
+                through Samsung Health.
+              </Text>
+            </View>
+          </Card>
         </>
       ) : null}
-    </View>
+    </Card>
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    gap: spacing.md,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  iconBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primaryLight,
-  },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-  },
-  pillDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  pillText: {
-    fontSize: fontSizes.xs,
-    fontWeight: fontWeights.medium,
-  },
-  loadingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  messageRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-  },
-  messageText: {
-    flex: 1,
-  },
-  permissionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  stepsBlock: {
-    minHeight: 52,
-    justifyContent: 'center',
-  },
-  stepsValue: {
-    fontSize: fontSizes.display,
-    fontWeight: fontWeights.bold,
-    color: colors.text,
-    lineHeight: 44,
-  },
-  pressed: {
-    opacity: 0.85,
-  },
-  errorText: {
-    flex: 1,
-    color: colors.error,
-  },
-  guidance: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    paddingTop: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.separator,
-  },
-  guidanceText: {
-    flex: 1,
-  },
-});
+const createStyles = ({ colors }) =>
+  StyleSheet.create({
+    card: {
+      gap: spacing.md,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+    },
+    titleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      flexShrink: 1,
+    },
+    titleText: {
+      gap: 2,
+      flexShrink: 1,
+    },
+    iconBadge: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceInset,
+    },
+    stepsRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+    },
+    stepsBlock: {
+      minHeight: 52,
+      justifyContent: 'center',
+      gap: 2,
+    },
+    stepsValue: {
+      fontSize: fontSizes.display,
+      fontWeight: fontWeights.bold,
+      color: colors.text,
+      lineHeight: 44,
+    },
+    messageRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: spacing.sm,
+    },
+    messageText: {
+      flex: 1,
+    },
+    permissionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+    },
+    errorText: {
+      flex: 1,
+      color: colors.error,
+    },
+    guidance: {
+      padding: spacing.sm + 2,
+    },
+    guidanceRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: spacing.sm,
+    },
+    guidanceText: {
+      flex: 1,
+    },
+  });

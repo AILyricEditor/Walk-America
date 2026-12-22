@@ -1,23 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, fontSizes, fontWeights, spacing, surfaces, textStyles } from '../theme';
+import { useTheme, useThemedStyles } from '../providers/ThemeProvider';
+import { fontSizes, fontWeights, spacing } from '../theme';
 
+/**
+ * Compact statistic card. `accent` selects which of the two greens the icon
+ * uses: 'primary' or 'highlight' ('secondary' is accepted as a legacy alias).
+ */
 export function StatCard({ icon, label, value, accent = 'primary' }) {
-  const isSecondary = accent === 'secondary';
+  const { theme } = useTheme();
+  const { colors, surfaces, textStyles } = theme;
+  const styles = useThemedStyles(createStyles);
+  const isHighlight = accent === 'highlight' || accent === 'secondary';
 
   return (
     <View style={[surfaces.card, styles.card]}>
-      <View
-        style={[
-          styles.iconBadge,
-          { backgroundColor: isSecondary ? colors.secondaryLight : colors.primaryLight },
-        ]}
-      >
+      <View style={[styles.iconBadge, { backgroundColor: colors.surfaceInset }]}>
         <Ionicons
           name={icon}
           size={18}
-          color={isSecondary ? colors.secondary : colors.primary}
+          color={isHighlight ? colors.primaryHighlight : colors.primary}
         />
       </View>
       <Text style={styles.value}>{value}</Text>
@@ -26,23 +29,24 @@ export function StatCard({ icon, label, value, accent = 'primary' }) {
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    flexBasis: '45%',
-    flexGrow: 1,
-    gap: spacing.xs,
-  },
-  iconBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.xs,
-  },
-  value: {
-    fontSize: fontSizes.xl,
-    fontWeight: fontWeights.bold,
-    color: colors.text,
-  },
-});
+const createStyles = ({ colors }) =>
+  StyleSheet.create({
+    card: {
+      flexBasis: '45%',
+      flexGrow: 1,
+      gap: spacing.xs,
+    },
+    iconBadge: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: spacing.xs,
+    },
+    value: {
+      fontSize: fontSizes.xl,
+      fontWeight: fontWeights.bold,
+      color: colors.text,
+    },
+  });

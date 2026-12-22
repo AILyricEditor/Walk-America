@@ -8,6 +8,7 @@
  * replaced without touching the UI.
  */
 const PHOTON_URL = 'https://photon.komoot.io/api/';
+const PHOTON_REVERSE_URL = 'https://photon.komoot.io/reverse';
 const MIN_QUERY_LENGTH = 3;
 const RESULT_LIMIT = 5;
 const CACHE_LIMIT = 50;
@@ -123,4 +124,118 @@ export async function searchLocations(query, { signal } = {}) {
   cache.set(cacheKey, results);
 
   return results;
+}
+
+function pickMunicipality(properties) {
+  return (
+    properties.municipality ||
+    properties.city ||
+    properties.town ||
+    properties.village ||
+    properties.hamlet ||
+    properties.locality ||
+    properties.borough ||
+    properties.suburb ||
+    null
+  );
+}
+
+const POI_KEYS = new Set([
+  'amenity',
+  'shop',
+  'tourism',
+  'office',
+  'building',
+  'leisure',
+  'historic',
+  'healthcare',
+  'craft',
+  'club',
+]);
+
+function isPoi(properties) {
+  return Boolean(properties.name) && POI_KEYS.has(properties.osm_key);
+}
+
+/**
+ * Resolves the municipality for a dragged marker.
+ *
+ * Returns the input coordinates unchanged - the map marker must stay exactly
+ * where the user dropped it, even though Photon returns a place geometry.
+ */
+export async function reverseGeocode({ latitude, longitude }, { signal } = {}) {
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    throw new Error('Invalid coordinates for reverse geocoding.');
+  }
+
+  const response = await fetch(
+    `${PHOTON_REVERSE_URL}?lat=${latitude}&lon=${longitude}&limit=1&lang=en`,
+    {
+      signal,
+      headers: {
+        Accept: 'application/json',
+        'Accept-Language': 'en',
+      },
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(`Location lookup failed (${response.status}).`);
+  }
+
+  const payload = await response.json();
+  const feature = payload?.features?.[0];
+
+  if (!feature) {
+    throw new Error('No location found for this point.');
+  }
+
+  const properties = feature.properties ?? {};
+  const municipality = pickMunicipality(properties);
+  const streetAddress =
+    [properties.housenumber, properties.street].filter(Boolean).join(' ') ||
+    properties.street ||
+    null;
+  const poiName = isPoi(properties) ? properties.name : null;
+  const name =
+    poiName ||
+    streetAddress ||
+    municipality ||
+    properties.county ||
+    properties.state ||
+    properties.country ||
+    properties.name;
+
+  if (!name) {
+    throw new Error('No location found for this point.');
+  }
+
+  const descriptionParts = [];
+
+  if (poiName) {
+    if (streetAddress) {
+      descriptionParts.push(streetAddress);
+    }
+    if (municipality) {
+      descriptionParts.push(municipality);
+    }
+  } else if (streetAddress && municipality) {
+    descriptionParts.push(municipality);
+  }
+
+  descriptionParts.push(properties.state, properties.country);
+
+  return {
+    name,
+    description: [...new Set(descriptionParts.filter(Boolean))].join(', '),
+    latitude,
+    longitude,
+  };
 }

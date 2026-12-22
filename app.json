@@ -35,6 +35,12 @@
           "locationWhenInUsePermission": "Allow Walk Across America to use your location to show where you are on the map."
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Walk the World to choose an avatar from your photos."
+        }
+      ],
       "./plugins/withHealthConnect",
       [
         "expo-build-properties",
@@ -44,7 +50,8 @@
           }
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-status-bar"
     ],
     "extra": {
       "router": {

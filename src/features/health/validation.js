@@ -40,12 +40,38 @@ export function assertValidDateString(value) {
   return value;
 }
 
+/**
+ * Normalizes a Date or timestamp string to an ISO-8601 UTC instant.
+ * Health Connect time ranges are absolute instants, not local calendar days.
+ */
+export function toIsoTimestamp(value) {
+  const date = value instanceof Date ? value : new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    throw new RangeError('Expected a valid timestamp.');
+  }
+
+  return date.toISOString();
+}
+
 /** Formats a Date as YYYY-MM-DD using local calendar fields. */
 export function toLocalDateString(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+/** Offsets a YYYY-MM-DD date string by a number of calendar days. */
+export function shiftDateString(value, days) {
+  const date = parseDateString(value);
+
+  if (!date) {
+    throw new RangeError('Expected a valid date in YYYY-MM-DD format.');
+  }
+
+  date.setDate(date.getDate() + days);
+  return toLocalDateString(date);
 }
 
 /**

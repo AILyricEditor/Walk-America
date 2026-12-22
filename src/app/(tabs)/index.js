@@ -1,224 +1,484 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { ProgressBar } from '../../components/ProgressBar';
-import { QuickAction } from '../../components/QuickAction';
-import { Screen } from '../../components/Screen';
-import { StatCard } from '../../components/StatCard';
-import { HealthConnectCard } from '../../features/health/HealthConnectCard';
 import {
-  colors,
-  fontSizes,
-  fontWeights,
-  radii,
-  spacing,
-  textStyles,
-} from '../../theme';
+  AnimatedNumber,
+  AppHeader,
+  Badge,
+  Button,
+  Card,
+  ProgressBar,
+  QuickAction,
+  Screen,
+  SectionHeading,
+} from '../../components';
+import { HISTORY_STATUS, useStepHistory } from '../../features/analytics/useStepHistory';
+import { WALKING_STATUS, useWalkingStats } from '../../features/health/useWalkingStats';
+import {
+  DAILY_STEP_GOAL,
+  formatMiles,
+  stepGoalProgress,
+  stepsToMiles,
+} from '../../features/health/walkingStats';
+import { toLocalDateString } from '../../features/health/validation';
+import { CONTINENTAL_US_MILES, summarizeJourney } from '../../features/journey/journey';
+import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { fontSizes, fontWeights, spacing } from '../../theme';
 
-// Placeholder data - replaced once walking tracking exists.
-const JOURNEY = {
-  totalMiles: 3400,
-  completedMiles: 1240,
-  start: 'San Francisco, CA',
-  destination: 'New York, NY',
+const STATUS_BADGES = {
+  [WALKING_STATUS.CHECKING]: { label: 'Checking', tone: 'neutral' },
+  [WALKING_STATUS.UNAVAILABLE]: { label: 'Unavailable', tone: 'neutral' },
+  [WALKING_STATUS.PERMISSION_REQUIRED]: { label: 'Not connected', tone: 'warning' },
+  [WALKING_STATUS.LOADING]: { label: 'Loading', tone: 'neutral' },
+  [WALKING_STATUS.ERROR]: { label: 'Error', tone: 'error' },
+  [WALKING_STATUS.READY]: { label: 'Connected', tone: 'success' },
 };
 
-const JOURNEY_PERCENT = Math.round((JOURNEY.completedMiles / JOURNEY.totalMiles) * 100);
-
 function formatNumber(value) {
-  return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return Math.round(value)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { theme } = useTheme();
+  const { colors, textStyles } = theme;
+  const styles = useThemedStyles(createStyles);
+  const today = toLocalDateString();
+  const stats = useWalkingStats(today);
+  const { refresh } = stats;
+  const isReady = stats.status === WALKING_STATUS.READY;
+
+  // Reuse the shared 365-day history for overall journey distance. It shares
+  // its React Query cache with the Progress screen and does not poll here.
+  const history = useStepHistory(today, {
+    enabled: isReady,
+    refreshIntervalMs: false,
+  });
+
+  // Re-check steps and permission whenever the Home tab becomes active.
+  useFocusEffect(
+    useCallback(() => {
+      refresh();
+    }, [refresh]),
+  );
+
+  const stepCount = stats.steps ?? 0;
+  const miles = stepsToMiles(stepCount);
+  const goalProgress = stepGoalProgress(stepCount);
+  const remainingSteps = Math.max(DAILY_STEP_GOAL - stepCount, 0);
+  const journey = useMemo(() => summarizeJourney(history.days), [history.days]);
+  const hasJourneyData = journey.trackedDays > 0;
+
+  const statusBadge = stats.simulated
+    ? { label: 'Simulated', tone: 'warning' }
+    : STATUS_BADGES[stats.status] ?? STATUS_BADGES[WALKING_STATUS.CHECKING];
+
+  const healthDescription =
+    stats.simulated
+      ? 'Showing simulated steps because Health Connect is unavailable.'
+      : stats.status === WALKING_STATUS.READY
+      ? 'Reading today’s activity from Health Connect.'
+      : stats.status === WALKING_STATUS.PERMISSION_REQUIRED
+        ? 'Step permission is needed to show activity.'
+        : stats.status === WALKING_STATUS.UNAVAILABLE
+          ? stats.message
+          : stats.status === WALKING_STATUS.ERROR
+            ? 'Could not read steps from Health Connect.'
+            : 'Checking Health Connect…';
+
+  let journeyContent;
+  if (
+    history.status === HISTORY_STATUS.CHECKING ||
+    history.status === HISTORY_STATUS.LOADING
+  ) {
+    journeyContent = (
+      <View style={styles.loadingRow}>
+        <ActivityIndicator size="small" color={colors.primary} />
+        <Text style={textStyles.bodyMuted}>Loading your journey…</Text>
+      </View>
+    );
+  } else if (hasJourneyData) {
+    journeyContent = (
+      <>
+        <View style={styles.journeyMetric}>
+          <AnimatedNumber
+            value={journey.miles}
+            style={styles.journeyMiles}
+            fromZeroOnMount
+          />
+          <Text style={styles.journeyUnit}>miles walked</Text>
+        </View>
+        <ProgressBar
+          value={journey.progress}
+          accessibilityLabel="Journey progress"
+          height={8}
+          animate
+        />
+        <View style={styles.journeyMeta}>
+          <Text style={textStyles.caption}>
+            {Math.round(journey.progress * 100)}% of the coast-to-coast journey
+          </Text>
+          <Text style={textStyles.caption}>
+            {formatNumber(journey.remainingMiles)} mi to go
+          </Text>
+        </View>
+      </>
+    );
+  } else {
+    journeyContent = (
+      <Text style={textStyles.bodyMuted}>
+        {stats.status === WALKING_STATUS.UNAVAILABLE
+          ? 'Health Connect is only available in the Android app, so your journey cannot be measured here yet.'
+          : stats.status === WALKING_STATUS.PERMISSION_REQUIRED
+            ? 'Connect Health Connect to start measuring how far you have walked.'
+            : 'Your journey starts with your first tracked day. Steps you record will appear here.'}
+      </Text>
+    );
+  }
 
   return (
     <Screen scrollable contentContainerStyle={styles.dashboard}>
-      <View style={styles.header}>
-        <Text style={textStyles.overline}>Walk Across America</Text>
-        <Text style={textStyles.title}>Welcome back, walker</Text>
-        <Text style={[textStyles.bodyMuted, styles.intro]}>
-          Every step brings you closer to the other coast. Here is where your journey stands today.
-        </Text>
-      </View>
+      <AppHeader />
 
-      <View style={styles.journeyCard}>
-        <View style={styles.journeyHeader}>
-          <Text style={styles.journeyEyebrow}>Your journey</Text>
-          <View style={styles.sampleBadge}>
-            <Text style={styles.sampleBadgeText}>Sample</Text>
-          </View>
+      <Card variant="feature" style={styles.hero}>
+        <View style={styles.heroHeader}>
+          <Text style={textStyles.overline}>Today’s activity</Text>
+          <Badge label={statusBadge.label} tone={statusBadge.tone} dot />
         </View>
 
-        <Text style={styles.journeyPercent}>{JOURNEY_PERCENT}%</Text>
-        <Text style={styles.journeyMiles}>
-          {formatNumber(JOURNEY.completedMiles)} of {formatNumber(JOURNEY.totalMiles)} miles
-          completed
-        </Text>
+        {stats.status === WALKING_STATUS.CHECKING ||
+        stats.status === WALKING_STATUS.LOADING ? (
+          <View style={styles.loadingRow}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={textStyles.bodyMuted}>
+              {stats.status === WALKING_STATUS.CHECKING
+                ? 'Checking Health Connect…'
+                : 'Loading your steps…'}
+            </Text>
+          </View>
+        ) : null}
 
-        <ProgressBar
-          value={JOURNEY_PERCENT / 100}
-          color={colors.secondary}
-          trackColor={colors.primaryDark}
-          height={10}
+        {stats.status === WALKING_STATUS.UNAVAILABLE ? (
+          <Text style={textStyles.bodyMuted}>{stats.message}</Text>
+        ) : null}
+
+        {stats.status === WALKING_STATUS.PERMISSION_REQUIRED ? (
+          <>
+            <Text style={textStyles.bodyMuted}>
+              Connect Health Connect to read your steps and see your real walking
+              activity.
+            </Text>
+            <Button
+              label={stats.connecting ? 'Connecting…' : 'Connect Health Connect'}
+              icon="link-outline"
+              loading={stats.connecting}
+              onPress={() => stats.requestPermission()}
+              style={styles.heroAction}
+            />
+            {stats.connectError ? (
+              <Text style={styles.errorText}>{stats.connectError}</Text>
+            ) : null}
+          </>
+        ) : null}
+
+        {stats.status === WALKING_STATUS.ERROR ? (
+          <>
+            <Text style={textStyles.bodyMuted}>{stats.message}</Text>
+            <Button
+              variant="secondary"
+              label="Try again"
+              icon="refresh"
+              onPress={refresh}
+              style={styles.heroAction}
+            />
+          </>
+        ) : null}
+
+        {isReady ? (
+          <>
+            <View style={styles.stepsBlock}>
+              <AnimatedNumber
+                value={stepCount}
+                style={styles.stepsValue}
+                fromZeroOnMount
+              />
+              <Text style={styles.stepsGoal}>
+                of {formatNumber(DAILY_STEP_GOAL)} steps
+              </Text>
+            </View>
+
+            <ProgressBar
+              value={goalProgress}
+              accessibilityLabel="Daily step goal"
+              height={10}
+              animate
+            />
+
+            <View style={styles.goalRow}>
+              <Text style={styles.goalPercent}>
+                {Math.round(goalProgress * 100)}% of daily goal
+              </Text>
+              <Text style={textStyles.caption}>
+                {formatNumber(remainingSteps)} steps left
+              </Text>
+            </View>
+
+            <View style={styles.statRow}>
+              <View style={styles.stat}>
+                <Text style={styles.statValue}>{formatMiles(miles)}</Text>
+                <Text style={textStyles.caption}>Distance</Text>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.stat}>
+                <Text style={styles.statValue}>
+                  {stats.weekTotal === null ? '--' : formatNumber(stats.weekTotal)}
+                </Text>
+                <Text style={textStyles.caption}>This week</Text>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.stat}>
+                <Text style={styles.statValue}>
+                  {stats.streak === null ? '--' : stats.streak}
+                </Text>
+                <Text style={textStyles.caption}>Day streak</Text>
+              </View>
+            </View>
+          </>
+        ) : null}
+      </Card>
+
+      <View style={styles.section}>
+        <SectionHeading
+          title="Your journey"
+          description={`A coast-to-coast walk across America is roughly ${formatNumber(CONTINENTAL_US_MILES)} miles.`}
         />
-
-        <View style={styles.route}>
-          <View style={styles.routeStop}>
-            <Text style={styles.routeLabel}>Start</Text>
-            <Text style={styles.routePlace}>{JOURNEY.start}</Text>
-          </View>
-          <Ionicons name="arrow-forward" size={16} color={colors.primaryLight} />
-          <View style={[styles.routeStop, styles.routeStopEnd]}>
-            <Text style={styles.routeLabel}>Destination</Text>
-            <Text style={styles.routePlace}>{JOURNEY.destination}</Text>
-          </View>
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={textStyles.heading}>Walking stats</Text>
-        <View style={styles.statGrid}>
-          <StatCard icon="navigate-outline" label="Total distance" value="1,240 mi" />
-          <StatCard icon="footsteps-outline" label="Total steps" value="2.6M" />
-          <StatCard icon="time-outline" label="Walking time" value="412 h" />
-          <StatCard
-            icon="flame-outline"
-            label="Current streak"
-            value="12 days"
-            accent="secondary"
-          />
-        </View>
-        <Text style={textStyles.caption}>Sample values for preview.</Text>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={textStyles.heading}>Today</Text>
-        <HealthConnectCard />
-      </View>
-
-      <View style={styles.section}>
-        <Text style={textStyles.heading}>Quick actions</Text>
-        <QuickAction
-          icon="walk"
-          label="Start Walking"
-          variant="primary"
+        <Card
+          variant="interactive"
           onPress={() => router.navigate('/progress')}
-        />
-        <View style={styles.actionRow}>
+          style={styles.journeyCard}
+        >
+          {journeyContent}
+          <View style={styles.journeyLink}>
+            <Ionicons name="trail-sign-outline" size={16} color={colors.primary} />
+            <Text style={styles.journeyLinkText}>View journey details</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </View>
+        </Card>
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeading title="Quick actions" />
+        <View style={styles.actionGrid}>
+          <QuickAction
+            icon="trail-sign-outline"
+            label="Plan a route"
+            onPress={() => router.navigate('/route-planner')}
+          />
+          <QuickAction
+            icon="bookmark-outline"
+            label="Saved routes"
+            onPress={() => router.navigate('/saved-routes')}
+          />
           <QuickAction
             icon="map-outline"
-            label="View Map"
+            label="Open map"
             onPress={() => router.navigate('/map')}
-            style={styles.action}
           />
           <QuickAction
             icon="stats-chart-outline"
-            label="View Progress"
+            label="View progress"
             onPress={() => router.navigate('/progress')}
-            style={styles.action}
           />
         </View>
-        <QuickAction
-          icon="trail-sign-outline"
-          label="Plan Route"
-          onPress={() => router.push('/route-planner')}
-        />
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeading title="Health Connect" />
+        <Card style={styles.healthCard}>
+          <View style={styles.healthRow}>
+            <View style={styles.healthTitle}>
+              <View style={styles.iconBadge}>
+                <Ionicons name="heart-outline" size={18} color={colors.primary} />
+              </View>
+              <View style={styles.healthText}>
+                <Text style={textStyles.subheading}>Health Connect</Text>
+                <Text style={textStyles.caption} numberOfLines={2}>
+                  {healthDescription}
+                </Text>
+              </View>
+            </View>
+            <Badge label={statusBadge.label} tone={statusBadge.tone} dot />
+          </View>
+
+          <Button
+            variant="ghost"
+            compact
+            label="Manage in Settings"
+            icon="settings-outline"
+            onPress={() => router.navigate('/settings')}
+            style={styles.manageButton}
+          />
+        </Card>
       </View>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  dashboard: {
-    paddingBottom: spacing.xxl,
-  },
-  header: {
-    gap: spacing.sm,
-  },
-  intro: {
-    maxWidth: 480,
-  },
-  journeyCard: {
-    marginTop: spacing.xl,
-    backgroundColor: colors.primary,
-    borderRadius: radii.xl,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  journeyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  journeyEyebrow: {
-    fontSize: fontSizes.xs,
-    fontWeight: fontWeights.semibold,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: colors.primaryLight,
-  },
-  sampleBadge: {
-    backgroundColor: colors.primaryDark,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-  },
-  sampleBadgeText: {
-    fontSize: fontSizes.xs,
-    fontWeight: fontWeights.medium,
-    color: colors.primaryLight,
-  },
-  journeyPercent: {
-    fontSize: fontSizes.display,
-    fontWeight: fontWeights.bold,
-    color: colors.textInverse,
-  },
-  journeyMiles: {
-    fontSize: fontSizes.sm,
-    color: colors.primaryLight,
-    marginBottom: spacing.xs,
-  },
-  route: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  routeStop: {
-    flex: 1,
-  },
-  routeStopEnd: {
-    alignItems: 'flex-end',
-  },
-  routeLabel: {
-    fontSize: fontSizes.xs,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-    color: colors.primaryLight,
-  },
-  routePlace: {
-    marginTop: 2,
-    fontSize: fontSizes.sm,
-    fontWeight: fontWeights.semibold,
-    color: colors.textInverse,
-  },
-  section: {
-    marginTop: spacing.xl,
-    gap: spacing.md,
-  },
-  statGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  action: {
-    flexBasis: 140,
-    flexGrow: 1,
-  },
-});
+const createStyles = ({ colors }) =>
+  StyleSheet.create({
+    dashboard: {
+      paddingBottom: spacing.xxl,
+    },
+    hero: {
+      marginTop: spacing.xl,
+      gap: spacing.sm,
+    },
+    heroHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+    },
+    heroAction: {
+      alignSelf: 'flex-start',
+      marginTop: spacing.xs,
+    },
+    loadingRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    stepsBlock: {
+      marginTop: spacing.xs,
+    },
+    stepsValue: {
+      fontSize: fontSizes.display,
+      lineHeight: 44,
+      fontWeight: fontWeights.bold,
+      letterSpacing: -0.5,
+      color: colors.text,
+    },
+    stepsGoal: {
+      fontSize: fontSizes.sm,
+      color: colors.textMuted,
+    },
+    goalRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+    },
+    goalPercent: {
+      fontSize: fontSizes.xs,
+      fontWeight: fontWeights.semibold,
+      color: colors.primary,
+    },
+    statRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginTop: spacing.sm,
+      paddingTop: spacing.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.divider,
+    },
+    stat: {
+      flex: 1,
+      gap: 2,
+      minWidth: 0,
+    },
+    statValue: {
+      fontSize: fontSizes.lg,
+      fontWeight: fontWeights.bold,
+      color: colors.text,
+    },
+    statDivider: {
+      width: StyleSheet.hairlineWidth,
+      alignSelf: 'stretch',
+      backgroundColor: colors.divider,
+    },
+    section: {
+      marginTop: spacing.xl,
+      gap: spacing.md,
+    },
+    journeyCard: {
+      gap: spacing.sm,
+    },
+    journeyMetric: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: spacing.xs,
+    },
+    journeyMiles: {
+      fontSize: fontSizes.display,
+      lineHeight: 44,
+      fontWeight: fontWeights.bold,
+      letterSpacing: -0.5,
+      color: colors.text,
+    },
+    journeyUnit: {
+      fontSize: fontSizes.sm,
+      color: colors.textMuted,
+    },
+    journeyMeta: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+    },
+    journeyLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      marginTop: spacing.xs,
+    },
+    journeyLinkText: {
+      flex: 1,
+      fontSize: fontSizes.sm,
+      fontWeight: fontWeights.medium,
+      color: colors.primary,
+    },
+    actionGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+    },
+    healthCard: {
+      gap: spacing.sm,
+    },
+    healthRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+    },
+    healthTitle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      flexShrink: 1,
+    },
+    healthText: {
+      flexShrink: 1,
+      gap: 2,
+    },
+    iconBadge: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceInset,
+    },
+    manageButton: {
+      alignSelf: 'flex-start',
+    },
+    errorText: {
+      fontSize: fontSizes.xs,
+      color: colors.error,
+    },
+  });

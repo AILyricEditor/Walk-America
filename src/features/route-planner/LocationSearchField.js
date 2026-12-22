@@ -11,15 +11,8 @@ import {
   View,
 } from 'react-native';
 
-import {
-  colors,
-  fontSizes,
-  fontWeights,
-  inputs,
-  radii,
-  spacing,
-  textStyles,
-} from '../../theme';
+import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { fontSizes, fontWeights, radii, spacing } from '../../theme';
 import { useLocationSearch } from './useLocationSearch';
 
 const DEBOUNCE_MS = 400;
@@ -45,6 +38,9 @@ export function LocationSearchField({
   onChange,
   disabled = false,
 }) {
+  const { theme } = useTheme();
+  const { colors, inputs, textStyles } = theme;
+  const styles = useThemedStyles(createStyles);
   const [query, setQuery] = useState(value ? value.name : '');
   const [isFocused, setIsFocused] = useState(false);
   const blurTimer = useRef(null);
@@ -208,8 +204,9 @@ export function LocationSearchField({
   );
 }
 
-const styles = StyleSheet.create({
-  field: {
+const createStyles = ({ colors }) =>
+  StyleSheet.create({
+    field: {
     gap: spacing.xs,
   },
   fieldFocused: {
@@ -264,10 +261,10 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     gap: 2,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.separator,
+    borderTopColor: colors.divider,
   },
   resultPressed: {
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: colors.surfaceInset,
   },
   resultName: {
     fontSize: fontSizes.sm,
@@ -278,7 +275,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.separator,
-    backgroundColor: colors.surfaceMuted,
+    borderTopColor: colors.divider,
+    backgroundColor: colors.surfaceInset,
   },
 });

@@ -1,7 +1,8 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { layout, spacing, textStyles } from '../theme';
+import { useTheme } from '../providers/ThemeProvider';
+import { spacing } from '../theme';
 
 export function Screen({
   title,
@@ -10,6 +11,9 @@ export function Screen({
   scrollable = false,
   contentContainerStyle,
 }) {
+  const { theme } = useTheme();
+  const { layout, textStyles } = theme;
+
   const content = (
     <>
       {title ? <Text style={textStyles.title}>{title}</Text> : null}

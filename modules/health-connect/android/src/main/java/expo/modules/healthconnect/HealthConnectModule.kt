@@ -6,7 +6,7 @@ import android.os.Build
 import android.os.RemoteException
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
-import androidx.health.connect.client.aggregate.AggregateRequest
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -17,6 +17,7 @@ import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.IOException
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
@@ -111,12 +112,12 @@ class HealthConnectModule : Module() {
       availabilityReason(context, status)
     }
 
-    AsyncFunction("getPermissionStatus") Coroutine {
+    AsyncFunction("getPermissionStatus") Coroutine { ->
       val granted = requireClient().permissionController.getGrantedPermissions()
       granted.contains(stepsPermission)
     }
 
-    AsyncFunction("requestStepsPermission") Coroutine {
+    AsyncFunction("requestStepsPermission") Coroutine { ->
       val client = requireClient()
 
       if (client.permissionController.getGrantedPermissions().contains(stepsPermission)) {
@@ -168,6 +169,61 @@ class HealthConnectModule : Module() {
           )
         )
         mapOf("date" to date, "steps" to response[StepsRecord.COUNT_TOTAL])
+      } catch (error: SecurityException) {
+        throw HealthConnectPermissionException(
+          "Step permission was revoked. Request permission again."
+        )
+      } catch (error: RemoteException) {
+        throw HealthConnectReadException("Could not reach Health Connect. Try again.")
+      } catch (error: IOException) {
+        throw HealthConnectReadException(
+          "Could not read steps from Health Connect. Try again."
+        )
+      }
+    }
+
+    AsyncFunction("readStepsBetween") Coroutine { startTime: String, endTime: String ->
+      val client = requireClient()
+      val start = try {
+        Instant.parse(startTime)
+      } catch (error: DateTimeParseException) {
+        throw HealthConnectDateException("Expected start time as an ISO-8601 timestamp.")
+      }
+      val requestedEnd = try {
+        Instant.parse(endTime)
+      } catch (error: DateTimeParseException) {
+        throw HealthConnectDateException("Expected end time as an ISO-8601 timestamp.")
+      }
+
+      // Health Connect records live on the absolute timeline, so the range is
+      // timezone-independent. Clamp to now in case the device clock is ahead.
+      val now = Instant.now()
+      val end = if (requestedEnd.isAfter(now)) now else requestedEnd
+
+      if (!end.isAfter(start)) {
+        throw HealthConnectDateException("End time must be after start time.")
+      }
+
+      val granted = client.permissionController.getGrantedPermissions()
+      if (!granted.contains(stepsPermission)) {
+        throw HealthConnectPermissionException(
+          "Step permission is not granted. Request permission before reading steps."
+        )
+      }
+
+      try {
+        // Aggregating in Health Connect avoids summing overlapping raw records.
+        val response = client.aggregate(
+          AggregateRequest(
+            metrics = setOf(StepsRecord.COUNT_TOTAL),
+            timeRangeFilter = TimeRangeFilter.between(start, end)
+          )
+        )
+        mapOf(
+          "startTime" to start.toString(),
+          "endTime" to end.toString(),
+          "steps" to response[StepsRecord.COUNT_TOTAL]
+        )
       } catch (error: SecurityException) {
         throw HealthConnectPermissionException(
           "Step permission was revoked. Request permission again."

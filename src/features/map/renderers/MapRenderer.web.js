@@ -12,10 +12,14 @@ import {
   START_END_CONNECTOR_SOURCE_ID,
   USER_LOCATION_SOURCE_ID,
   WALKING_ENDPOINTS_SOURCE_ID,
+  WALKING_END_LAYER_ID,
   WALKING_ROUTE_SOURCE_ID,
-  buildMapStyle,
+  WALKING_START_LAYER_ID,
+  WALKING_WAYPOINT_LAYER_ID,
+  basemapStyle,
+  buildOverlayStyle,
   emptyWalkingRoute,
-  startEndConnector,
+  stopsConnector,
   userLocationFeature,
   walkingRouteEndpoints,
 } from '../mapConfig';
@@ -58,25 +62,114 @@ function applyBasemap(map, basemapId) {
   return true;
 }
 
-function createMarkerElement(kind) {
-  const style = EDITABLE_MARKER_STYLE;
-  const element = document.createElement('div');
+/**
+ * Adds the journey overlay sources/layers to the current style. Used after
+ * switching to or from an external vector basemap style (dark), which replaces
+ * the whole style document. Overlays go below the first symbol (label) layer
+ * when the basemap has one. Idempotent: existing sources/layers are kept.
+ */
+function installOverlayLayers(map) {
+  const overlay = buildOverlayStyle();
+  const style = map.getStyle();
 
+  if (!style) {
+    return;
+  }
+
+  const firstSymbolId = style.layers.find((layer) => layer.type === 'symbol')?.id;
+
+  Object.entries(overlay.sources).forEach(([id, source]) => {
+    if (!map.getSource(id)) {
+      map.addSource(id, source);
+    }
+  });
+
+  overlay.layers.forEach((layer) => {
+    if (!map.getLayer(layer.id)) {
+      map.addLayer(layer, firstSymbolId);
+    }
+  });
+}
+
+/**
+ * The dashed preview connector through the current marker positions. Empty
+ * once a real route is drawn.
+ */
+function computeConnectorCollection(markers, markerInstances, hasRoute) {
+  if (hasRoute) {
+    return emptyWalkingRoute();
+  }
+
+  const activeStops = (Array.isArray(markers) ? markers : [])
+    .map((marker) => markerInstances[marker.id]?.getLngLat())
+    .filter(Boolean)
+    .map((position) => ({
+      longitude: position.lng,
+      latitude: position.lat,
+    }))
+    .filter(Boolean);
+
+  return stopsConnector(activeStops);
+}
+
+/**
+ * Enables or disables every rotation gesture (mouse right-drag / Ctrl-drag,
+ * two-finger touch rotate, keyboard rotate) without affecting pan/zoom/pitch.
+ */
+function applyRotationSetting(map, rotationEnabled) {
+  if (!map) {
+    return;
+  }
+
+  if (rotationEnabled) {
+    map.dragRotate.enable();
+    map.touchZoomRotate.enableRotation();
+    map.keyboard?.enableRotation();
+  } else {
+    map.dragRotate.disable();
+    map.touchZoomRotate.disableRotation();
+    map.keyboard?.disableRotation();
+  }
+}
+
+const TAP_MOVE_THRESHOLD = 10;
+
+function markerColor(kind, hasRoute) {
+  const style = EDITABLE_MARKER_STYLE;
+
+  if (kind === 'start') {
+    return style.startColor;
+  }
+
+  if (kind === 'end') {
+    return hasRoute ? style.endColor : style.pendingColor;
+  }
+
+  return style.waypointColor;
+}
+
+function createMarkerElement(kind, hasRoute) {
+  const style = EDITABLE_MARKER_STYLE;
+  const color = markerColor(kind, hasRoute);
+  const label =
+    kind === 'start'
+      ? 'Starting point marker'
+      : kind === 'end'
+        ? 'Destination marker'
+        : 'Stop marker';
+  const element = document.createElement('div');
   element.style.boxSizing = 'border-box';
   element.style.width = `${style.size}px`;
   element.style.height = `${style.size}px`;
   element.style.borderRadius = '50%';
-  element.style.backgroundColor = kind === 'start' ? style.startColor : style.endColor;
+  element.style.backgroundColor = color;
   element.style.border = `${style.strokeWidth}px solid ${style.strokeColor}`;
   element.style.boxShadow = '0 1px 4px rgba(0, 0, 0, 0.35)';
   element.style.cursor = 'grab';
   element.style.touchAction = 'none';
   element.setAttribute('role', 'button');
   element.setAttribute('tabindex', '0');
-  element.setAttribute(
-    'aria-label',
-    kind === 'start' ? 'Starting point marker' : 'Destination marker',
-  );
+  element.setAttribute('aria-label', label);
 
   return element;
 }
@@ -86,25 +179,45 @@ function createMarkerElement(kind) {
  */
 export function MapRenderer({
   basemap = DEFAULT_BASEMAP_ID,
+  rotationEnabled = false,
   userLocation = null,
   route = null,
+  routeRequested = false,
   markers = null,
   onMarkerDragEnd = null,
+  onMapTap = null,
+  onMapInteraction = null,
   ref,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const basemapRef = useRef(basemap);
+  const rotationEnabledRef = useRef(rotationEnabled);
+  // Basemap whose style is currently loaded; differs from basemapRef while a
+  // raster swap is still waiting for the style to load.
+  const appliedBasemapRef = useRef(basemap);
+  // Latest overlay data, so it can be restored after a style switch replaces
+  // the whole style document (dark <-> raster).
+  const userLocationCollectionRef = useRef(null);
+  const routeGeometryRef = useRef(null);
   const routeRef = useRef(route);
+  const routeRequestedRef = useRef(routeRequested);
   const markersRef = useRef(markers);
   const onMarkerDragEndRef = useRef(onMarkerDragEnd);
-  const markerInstancesRef = useRef({ start: null, end: null });
-  const draggingRef = useRef({ start: false, end: false });
+  const onMapTapRef = useRef(onMapTap);
+  const onMapInteractionRef = useRef(onMapInteraction);
+  const tapSuppressedRef = useRef(false);
+  const markerInstancesRef = useRef({});
+  const draggingRef = useRef({});
 
   basemapRef.current = basemap;
+  rotationEnabledRef.current = rotationEnabled;
   routeRef.current = route;
+  routeRequestedRef.current = routeRequested;
   markersRef.current = markers;
   onMarkerDragEndRef.current = onMarkerDragEnd;
+  onMapTapRef.current = onMapTap;
+  onMapInteractionRef.current = onMapInteraction;
 
   useImperativeHandle(
     ref,
@@ -128,21 +241,118 @@ export function MapRenderer({
 
     const map = new MapLibreMap({
       container,
-      style: buildMapStyle(),
+      style: basemapStyle(basemapRef.current),
       bounds: DEFAULT_MAP_BOUNDS,
       fitBoundsOptions: { padding: 24 },
     });
 
     mapRef.current = map;
 
+    // An external basemap style (dark) starts without our overlay layers, and
+    // every style switch replaces the style document. Re-install the overlays
+    // and restore their latest data whenever a style finishes loading. DOM
+    // markers are unaffected by style switches.
+    const restoreOverlayData = () => {
+      installOverlayLayers(map);
+
+      const userLocationSource = map.getSource(USER_LOCATION_SOURCE_ID);
+      if (userLocationSource && userLocationCollectionRef.current) {
+        userLocationSource.setData(userLocationCollectionRef.current);
+      }
+
+      map
+        .getSource(WALKING_ROUTE_SOURCE_ID)
+        ?.setData(routeGeometryRef.current ?? emptyWalkingRoute());
+
+      const endpointsSource = map.getSource(WALKING_ENDPOINTS_SOURCE_ID);
+      if (endpointsSource) {
+        // Editable markers are DOM markers, so the endpoint layer stays empty.
+        const editable = Array.isArray(markersRef.current);
+        const stops = editable ? [] : routeRef.current?.stops;
+
+        endpointsSource.setData(
+          stops?.length ? walkingRouteEndpoints(stops) : emptyWalkingRoute(),
+        );
+      }
+
+      map
+        .getSource(START_END_CONNECTOR_SOURCE_ID)
+        ?.setData(
+          computeConnectorCollection(
+            markersRef.current,
+            markerInstancesRef.current,
+            Boolean(routeRef.current),
+          ),
+        );
+    };
+
+    map.on('style.load', restoreOverlayData);
+
+    const tapState = { active: false, start: null, moved: false };
+    const beginTap = (point) => {
+      onMapInteractionRef.current?.();
+      tapState.active = true;
+      tapState.start = point;
+      tapState.moved = false;
+    };
+    const moveTap = (point) => {
+      if (tapState.active && tapState.start && point.dist(tapState.start) > TAP_MOVE_THRESHOLD) {
+        tapState.moved = true;
+      }
+    };
+    const endTap = () => {
+      tapState.active = false;
+    };
+
+    map.on('mousedown', (event) => beginTap(event.point));
+    map.on('mousemove', (event) => moveTap(event.point));
+    map.on('mouseup', endTap);
+    map.on('touchstart', (event) => beginTap(event.points[0]));
+    map.on('touchmove', (event) => moveTap(event.points[0]));
+    map.on('touchend', endTap);
+
+    map.on('click', (event) => {
+      const wasDrag = tapState.moved || tapSuppressedRef.current;
+      tapState.moved = false;
+      tapSuppressedRef.current = false;
+
+      if (wasDrag) {
+        return;
+      }
+
+      const target = event.originalEvent?.target;
+      if (target?.closest?.('[aria-label$="marker"]')) {
+        return;
+      }
+
+      const interactiveLayers = [
+        WALKING_START_LAYER_ID,
+        WALKING_WAYPOINT_LAYER_ID,
+        WALKING_END_LAYER_ID,
+      ].filter((layerId) => map.getLayer(layerId));
+
+      if (
+        interactiveLayers.length > 0 &&
+        map.queryRenderedFeatures(event.point, { layers: interactiveLayers }).length > 0
+      ) {
+        return;
+      }
+
+      onMapTapRef.current?.({
+        latitude: event.lngLat.lat,
+        longitude: event.lngLat.lng,
+      });
+    });
+
     const resizeObserver = new ResizeObserver(() => map.resize());
     resizeObserver.observe(container);
 
     return () => {
       resizeObserver.disconnect();
-      markerInstancesRef.current.start?.remove();
-      markerInstancesRef.current.end?.remove();
-      markerInstancesRef.current = { start: null, end: null };
+      Object.values(markerInstancesRef.current).forEach((instance) =>
+        instance?.remove(),
+      );
+      markerInstancesRef.current = {};
       mapRef.current = null;
       map.remove();
     };
@@ -161,32 +371,33 @@ export function MapRenderer({
           return;
         }
 
-        const start = markerInstancesRef.current.start?.getLngLat();
-        const end = markerInstancesRef.current.end?.getLngLat();
-
         source.setData(
-          startEndConnector(
-            start ? { longitude: start.lng, latitude: start.lat } : null,
-            end ? { longitude: end.lng, latitude: end.lat } : null,
+          computeConnectorCollection(
+            markersRef.current,
+            markerInstancesRef.current,
+            Boolean(routeRef.current),
           ),
         );
       };
 
-      ['start', 'end'].forEach((kind) => {
-        const data = Array.isArray(markers)
-          ? markers.find((marker) => marker.kind === kind)
-          : null;
-        let instance = markerInstancesRef.current[kind];
+      const hasRoute = Boolean(routeRef.current) || routeRequestedRef.current;
+      const currentMarkers = Array.isArray(markers) ? markers : [];
+      const markerIds = currentMarkers.map((marker) => marker.id);
 
-        if (!data) {
-          instance?.remove();
-          markerInstancesRef.current[kind] = null;
-          return;
+      Object.keys(markerInstancesRef.current).forEach((id) => {
+        if (!markerIds.includes(id)) {
+          markerInstancesRef.current[id].remove();
+          delete markerInstancesRef.current[id];
         }
+      });
+
+      currentMarkers.forEach((data) => {
+        const id = data.id;
+        let instance = markerInstancesRef.current[id];
 
         if (!instance) {
           instance = new MapLibreMarker({
-            element: createMarkerElement(kind),
+            element: createMarkerElement(data.kind, hasRoute),
             anchor: 'center',
             draggable: Boolean(onMarkerDragEndRef.current),
           })
@@ -194,22 +405,29 @@ export function MapRenderer({
             .addTo(map);
 
           instance.on('dragstart', () => {
-            draggingRef.current[kind] = true;
+            draggingRef.current[id] = true;
             map.dragPan.disable();
             map.dragRotate.disable();
             map.touchZoomRotate.disable();
             map.doubleClickZoom.disable();
             map.getCanvas().style.cursor = 'grabbing';
+            routeGeometryRef.current = emptyWalkingRoute();
             map.getSource(WALKING_ROUTE_SOURCE_ID)?.setData(emptyWalkingRoute());
           });
 
           instance.on('drag', syncConnector);
 
           instance.on('dragend', () => {
-            draggingRef.current[kind] = false;
+            draggingRef.current[id] = false;
+            tapSuppressedRef.current = true;
             map.dragPan.enable();
-            map.dragRotate.enable();
+            if (rotationEnabledRef.current) {
+              map.dragRotate.enable();
+            }
             map.touchZoomRotate.enable();
+            if (!rotationEnabledRef.current) {
+              map.touchZoomRotate.disableRotation();
+            }
             map.doubleClickZoom.enable();
             map.getCanvas().style.cursor = '';
 
@@ -217,16 +435,18 @@ export function MapRenderer({
 
             const position = instance.getLngLat();
             onMarkerDragEndRef.current?.({
-              kind,
+              kind: data.kind,
+              id,
               latitude: position.lat,
               longitude: position.lng,
             });
           });
 
-          markerInstancesRef.current[kind] = instance;
+          markerInstancesRef.current[id] = instance;
         } else {
           instance.setDraggable(Boolean(onMarkerDragEndRef.current));
-          if (!draggingRef.current[kind]) {
+          instance.getElement().style.backgroundColor = markerColor(data.kind, hasRoute);
+          if (!draggingRef.current[id]) {
             instance.setLngLat([data.longitude, data.latitude]);
           }
         }
@@ -236,7 +456,7 @@ export function MapRenderer({
     };
 
     sync();
-  }, [markers, onMarkerDragEnd]);
+  }, [markers, onMarkerDragEnd, route, routeRequested]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -244,13 +464,36 @@ export function MapRenderer({
       return;
     }
 
-    const apply = () => {
-      if (!applyBasemap(map, basemapRef.current)) {
-        map.once('load', apply);
-      }
-    };
-    apply();
+    const target = basemapRef.current;
+    const current = appliedBasemapRef.current;
+
+    if (target === current) {
+      return;
+    }
+
+    // Raster-to-raster swaps keep the style, camera, and overlay data.
+    if (BASEMAPS[target]?.source && BASEMAPS[current]?.source) {
+      const apply = () => {
+        if (applyBasemap(map, basemapRef.current)) {
+          appliedBasemapRef.current = basemapRef.current;
+        } else {
+          map.once('load', apply);
+        }
+      };
+      apply();
+      return;
+    }
+
+    // Switching to or from the external dark style replaces the whole style;
+    // the style.load handler re-installs overlays and restores their data.
+    appliedBasemapRef.current = target;
+    map.setStyle(basemapStyle(target));
   }, [basemap]);
+
+  // Runs on mount (initial setting) and whenever the setting changes.
+  useEffect(() => {
+    applyRotationSetting(mapRef.current, rotationEnabled);
+  }, [rotationEnabled]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -258,12 +501,15 @@ export function MapRenderer({
       return;
     }
 
+    const collection = userLocationFeature(userLocation);
+    userLocationCollectionRef.current = collection;
+
     const source = map.getSource(USER_LOCATION_SOURCE_ID);
     if (!source) {
       return;
     }
 
-    source.setData(userLocationFeature(userLocation));
+    source.setData(collection);
     map.flyTo({
       center: [userLocation.longitude, userLocation.latitude],
       zoom: Math.max(map.getZoom(), 10),
@@ -279,6 +525,7 @@ export function MapRenderer({
 
     const apply = () => {
       const currentRoute = routeRef.current;
+      routeGeometryRef.current = currentRoute?.geometry ?? emptyWalkingRoute();
       const source = map.getSource(WALKING_ROUTE_SOURCE_ID);
 
       if (!source) {
@@ -310,16 +557,13 @@ export function MapRenderer({
         return;
       }
 
+      // Editable markers are rendered as draggable DOM markers, including
+      // intermediate stops, so the endpoint circle layer stays empty for them.
       const editable = Array.isArray(markers);
-      const stops = editable ? markers : routeRef.current?.stops;
+      const stops = editable ? [] : routeRef.current?.stops;
 
       endpoints.setData(
-        stops?.length
-          ? walkingRouteEndpoints(stops, {
-              includeStart: !editable,
-              includeEnd: !editable,
-            })
-          : emptyWalkingRoute(),
+        stops?.length ? walkingRouteEndpoints(stops) : emptyWalkingRoute(),
       );
     };
 

@@ -1,4 +1,4 @@
-import { assertValidDateString } from './validation';
+import { assertValidDateString, toIsoTimestamp } from './validation';
 
 const UNSUPPORTED_REASON = 'unsupported_platform';
 const UNSUPPORTED_MESSAGE = 'Health Connect is only available in the Android app.';
@@ -27,5 +27,11 @@ export async function requestStepsPermission() {
 
 export async function readDailySteps(date) {
   assertValidDateString(date);
+  throw unsupportedError();
+}
+
+export async function readStepsBetween(startTime, endTime) {
+  toIsoTimestamp(startTime);
+  toIsoTimestamp(endTime);
   throw unsupportedError();
 }

@@ -1,5 +1,9 @@
 import HealthConnect from '../../../modules/health-connect';
-import { assertValidDateString, normalizeStepCount } from './validation';
+import {
+  assertValidDateString,
+  normalizeStepCount,
+  toIsoTimestamp,
+} from './validation';
 
 const AVAILABILITY_MESSAGES = {
   unsupported_android_version: 'Health Connect requires Android 9 or newer.',
@@ -39,6 +43,27 @@ export async function readDailySteps(date) {
 
   return {
     date: result.date,
+    steps: normalizeStepCount(result.steps),
+  };
+}
+
+/**
+ * Steps aggregated by Health Connect between two absolute instants.
+ * The range is inclusive of `startTime` and runs through `endTime`.
+ */
+export async function readStepsBetween(startTime, endTime) {
+  const start = toIsoTimestamp(startTime);
+  const end = toIsoTimestamp(endTime);
+
+  if (new Date(end).getTime() <= new Date(start).getTime()) {
+    throw new RangeError('End time must be after start time.');
+  }
+
+  const result = await HealthConnect.readStepsBetween(start, end);
+
+  return {
+    startTime: result.startTime,
+    endTime: result.endTime,
     steps: normalizeStepCount(result.steps),
   };
 }

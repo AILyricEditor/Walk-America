@@ -1,4 +1,7 @@
 import * as Crypto from 'expo-crypto';
+import { Platform } from 'react-native';
+
+import { sha256Bytes } from './sha256';
 
 /**
  * Minimal Web Crypto support for PKCE on React Native.
@@ -60,12 +63,34 @@ export function installCryptoPolyfill() {
   }
 
   if (!globalThis.crypto.subtle) {
-    globalThis.crypto.subtle = {
-      digest: async (_algorithm, data) => {
-        const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-        return Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes);
-      },
-    };
+    if (Platform.OS === 'web') {
+      // expo-crypto's web digest delegates to crypto.subtle, so wrapping it
+      // here would recurse forever. Browsers withhold crypto.subtle on
+      // insecure origins (plain http on a non-localhost host), but PKCE only
+      // needs a SHA-256 digest, which we can compute in JavaScript.
+      globalThis.crypto.subtle = {
+        digest: async (algorithm, data) => {
+          const name =
+            typeof algorithm === 'string' ? algorithm : algorithm?.name;
+
+          if (String(name).toUpperCase().replace('-', '') !== 'SHA256') {
+            throw new Error(`Unsupported digest algorithm: ${name}`);
+          }
+
+          const bytes =
+            data instanceof Uint8Array ? data : new Uint8Array(data);
+
+          return sha256Bytes(bytes).buffer;
+        },
+      };
+    } else {
+      globalThis.crypto.subtle = {
+        digest: async (_algorithm, data) => {
+          const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+          return Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes);
+        },
+      };
+    }
   }
 
   if (typeof globalThis.TextEncoder === 'undefined') {

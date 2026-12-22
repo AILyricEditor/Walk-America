@@ -17,10 +17,27 @@ export const MAPLIBRE_GL_VERSION = '6.21.0';
 export const DEFAULT_BASEMAP_ID = 'osm';
 
 /**
- * Basemap catalogue. Every entry is renderer-agnostic MapLibre source data:
- * - osm: OpenStreetMap raster tiles (default).
+ * Basemap catalogue. Raster entries are renderer-agnostic MapLibre source data:
+ * - osm: OpenStreetMap raster tiles (default street map in light mode).
  * - satellite: Esri World Imagery raster tiles.
+ * - dark: MapTiler Streets Dark vector style on OpenStreetMap data, used as
+ *   the street map while the app is in dark mode. It is a full external
+ *   MapLibre style (`styleUrl`), not a raster source, so it is excluded from
+ *   BASEMAP_OPTIONS (the manual Street/Satellite selector). MapTiler needs a
+ *   free API key (EXPO_PUBLIC_MAPTILER_API_KEY); until one is configured the
+ *   higher-contrast CARTO Dark Matter style is used instead.
  */
+const MAPTILER_API_KEY = process.env.EXPO_PUBLIC_MAPTILER_API_KEY?.trim() ?? '';
+
+export const CARTO_DARK_FALLBACK_STYLE_URL =
+  'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+
+/** Provider actually serving the dark street style (for attribution/comments). */
+export const DARK_BASEMAP_PROVIDER = MAPTILER_API_KEY ? 'MapTiler' : 'CARTO';
+
+export const DARK_BASEMAP_STYLE_URL = MAPTILER_API_KEY
+  ? `https://api.maptiler.com/maps/streets-v4-dark/style.json?key=${encodeURIComponent(MAPTILER_API_KEY)}`
+  : CARTO_DARK_FALLBACK_STYLE_URL;
 export const BASEMAPS = {
   osm: {
     id: 'osm',
@@ -49,9 +66,64 @@ export const BASEMAPS = {
         'Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community',
     },
   },
+  dark: {
+    id: 'dark',
+    label: 'Dark Street',
+    layerId: 'basemap-dark',
+    styleUrl: DARK_BASEMAP_STYLE_URL,
+    // Raster tile template used only for the basemap-selector thumbnail.
+    // (Without a MapTiler key the CARTO fallback has no usable raster tile,
+    // so the selector falls back to an icon.)
+    previewTiles: MAPTILER_API_KEY
+      ? [
+          `https://api.maptiler.com/maps/streets-v4-dark/{z}/{x}/{y}.png?key=${encodeURIComponent(MAPTILER_API_KEY)}`,
+        ]
+      : undefined,
+    // Rendered by MapLibre from the style's own TileJSON attribution
+    // ("© MapTiler © OpenStreetMap contributors" or, for the CARTO fallback,
+    // "© OpenStreetMap contributors © CARTO").
+    attribution: MAPTILER_API_KEY
+      ? '© MapTiler © OpenStreetMap contributors'
+      : '© OpenStreetMap contributors © CARTO',
+  },
 };
 
-export const BASEMAP_OPTIONS = Object.values(BASEMAPS);
+// Only the manually selectable basemaps. 'dark' follows the app theme instead.
+export const BASEMAP_OPTIONS = [BASEMAPS.osm, BASEMAPS.satellite];
+
+/**
+ * Maps the user's basemap selection to the basemap actually shown: the Street
+ * selection renders with the dark style while the app theme is dark, and with
+ * the standard OpenStreetMap layer while it is light. Satellite is unaffected.
+ */
+export function resolveEffectiveBasemapId(selectedBasemapId, themeMode) {
+  const selected = BASEMAPS[selectedBasemapId] ?? BASEMAPS[DEFAULT_BASEMAP_ID];
+
+  if (selected.id === DEFAULT_BASEMAP_ID && themeMode === 'dark') {
+    return 'dark';
+  }
+
+  return selected.id;
+}
+
+// Fixed tile (San Francisco, zoom 12) used for the map-type preview thumbnails.
+const PREVIEW_TILE = { z: 12, x: 655, y: 1583 };
+
+/** A raster tile URL that previews the given basemap. */
+export function basemapPreviewUrl(basemapId) {
+  const template =
+    BASEMAPS[basemapId]?.previewTiles?.[0] ??
+    BASEMAPS[basemapId]?.source?.tiles?.[0];
+
+  if (!template) {
+    return null;
+  }
+
+  return template
+    .replace('{z}', String(PREVIEW_TILE.z))
+    .replace('{x}', String(PREVIEW_TILE.x))
+    .replace('{y}', String(PREVIEW_TILE.y));
+}
 
 export const USER_LOCATION_SOURCE_ID = 'user-location';
 export const USER_LOCATION_ACCURACY_LAYER_ID = 'user-location-accuracy';
@@ -74,6 +146,8 @@ export const WALKING_END_LAYER_ID = 'walking-route-end';
 export const EDITABLE_MARKER_STYLE = {
   startColor: colors.primary,
   endColor: colors.error,
+  pendingColor: colors.textMuted,
+  waypointColor: colors.primaryHighlight,
   strokeColor: colors.surface,
   size: 20,
   strokeWidth: 3,
@@ -134,9 +208,13 @@ export function emptyWalkingRoute() {
   };
 }
 
-/** Straight dashed connector between the selected start and end points. */
-export function startEndConnector(start, end) {
-  if (!start || !end) {
+/** Dashed connector through the selected stops, in travel order. */
+export function stopsConnector(stops = []) {
+  const coordinates = stops
+    .filter(Boolean)
+    .map((stop) => [stop.longitude, stop.latitude]);
+
+  if (coordinates.length < 2) {
     return emptyWalkingRoute();
   }
 
@@ -145,16 +223,16 @@ export function startEndConnector(start, end) {
     properties: {},
     geometry: {
       type: 'LineString',
-      coordinates: [
-        [start.longitude, start.latitude],
-        [end.longitude, end.latitude],
-      ],
+      coordinates,
     },
   };
 }
 
 export function buildMapStyle(basemapId = DEFAULT_BASEMAP_ID) {
-  const basemap = BASEMAPS[basemapId] ?? BASEMAPS[DEFAULT_BASEMAP_ID];
+  // Raster basemaps only; the dark basemap is an external style (see below).
+  const requested = BASEMAPS[basemapId];
+  const basemap =
+    requested?.source ? requested : BASEMAPS[DEFAULT_BASEMAP_ID];
 
   return {
     version: 8,
@@ -216,7 +294,7 @@ export function buildMapStyle(basemapId = DEFAULT_BASEMAP_ID) {
         type: 'line',
         source: WALKING_ROUTE_SOURCE_ID,
         paint: {
-          'line-color': colors.secondary,
+          'line-color': colors.primary,
           'line-width': 5,
         },
         layout: {
@@ -243,7 +321,7 @@ export function buildMapStyle(basemapId = DEFAULT_BASEMAP_ID) {
         filter: ['==', ['get', 'kind'], 'waypoint'],
         paint: {
           'circle-radius': 6,
-          'circle-color': colors.secondary,
+          'circle-color': colors.primaryHighlight,
           'circle-stroke-color': colors.surface,
           'circle-stroke-width': 2,
         },
@@ -283,4 +361,28 @@ export function buildMapStyle(basemapId = DEFAULT_BASEMAP_ID) {
       },
     ],
   };
+}
+
+/**
+ * The MapLibre style to load for a basemap: an external style URL for basemaps
+ * that carry one (dark), otherwise the internally built raster style.
+ */
+export function basemapStyle(basemapId = DEFAULT_BASEMAP_ID) {
+  const basemap = BASEMAPS[basemapId] ?? BASEMAPS[DEFAULT_BASEMAP_ID];
+
+  return basemap.styleUrl ?? buildMapStyle(basemap.id);
+}
+
+/**
+ * The journey overlay sources/layers from the standard style, without its
+ * basemap. Renderers re-add these on top of an external basemap style after
+ * `setStyle` replaces the whole style document.
+ */
+export function buildOverlayStyle() {
+  const style = buildMapStyle(DEFAULT_BASEMAP_ID);
+  const sources = { ...style.sources };
+
+  delete sources[DEFAULT_BASEMAP_ID];
+
+  return { sources, layers: style.layers.slice(1) };
 }
