@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+﻿import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 
 import {
+  AppBottomSheet,
   AppHeader,
   Button,
   Card,
@@ -35,7 +36,10 @@ import { AdminOnlyGate } from './AdminOnlyGate';
 import { useAdminRouteDraft } from './AdminRouteDraftContext';
 import {
   achievementAiPrompt,
+  getTriggerDefinition,
+  getTriggersForCategory,
   TRIGGER_AMOUNT_FIELDS,
+  TRIGGER_CATEGORIES,
   TRIGGER_TYPES,
   validateAchievementForm,
 } from './achievementValidation';
@@ -57,10 +61,27 @@ const TRIGGER_LABELS = {
 
 const TRIGGER_ICONS = {
   [TRIGGER_TYPES.REACH_LANDMARK]: 'pin-outline',
+  [TRIGGER_TYPES.REACH_ANY_LANDMARK]: 'location-outline',
+  [TRIGGER_TYPES.REACH_LANDMARKS_COUNT]: 'pin-outline',
+  [TRIGGER_TYPES.REACH_UNIQUE_LANDMARKS_COUNT]: 'map-outline',
+  [TRIGGER_TYPES.VISIT_STATES_COUNT]: 'globe-outline',
   [TRIGGER_TYPES.STEPS_REACHED]: 'walk-outline',
   [TRIGGER_TYPES.MILEAGE_REACHED]: 'navigate-outline',
-  [TRIGGER_TYPES.ACHIEVEMENTS_EARNED]: 'trophy-outline',
+  [TRIGGER_TYPES.DAILY_STEPS]: 'walk-outline',
+  [TRIGGER_TYPES.DAILY_MILES]: 'speedometer-outline',
+  [TRIGGER_TYPES.WEEKLY_MILES]: 'calendar-outline',
+  [TRIGGER_TYPES.MONTHLY_MILES]: 'calendar-number-outline',
+  [TRIGGER_TYPES.ROUTE_PERCENT]: 'pie-chart-outline',
+  [TRIGGER_TYPES.STREAK_DAYS]: 'flame-outline',
+  [TRIGGER_TYPES.TOTAL_WALK_DAYS]: 'today-outline',
+  [TRIGGER_TYPES.DAYS_IN_WEEK]: 'calendar-outline',
+  [TRIGGER_TYPES.DAYS_IN_MONTH]: 'calendar-clear-outline',
   [TRIGGER_TYPES.GOAL_MET]: 'flag-outline',
+  [TRIGGER_TYPES.GOALS_COMPLETED]: 'checkmark-done-outline',
+  [TRIGGER_TYPES.ACHIEVEMENTS_EARNED]: 'trophy-outline',
+  [TRIGGER_TYPES.EARN_EXP]: 'flash-outline',
+  [TRIGGER_TYPES.ROUTES_COMPLETED]: 'trail-sign-outline',
+  [TRIGGER_TYPES.COMPLETE_ROUTE]: 'ribbon-outline',
 };
 
 const TRIGGER_DESCRIPTIONS = {
@@ -79,7 +100,7 @@ const TRIGGER_DESCRIPTIONS = {
  *
  * Only small identifiers travel in navigation params; the achievement being
  * built lives in local state and, in draft mode, in the shared route draft
- * on save — image bytes never go through navigation.
+ * on save â€” image bytes never go through navigation.
  */
 export function CreateAchievementScreen() {
   const params = useLocalSearchParams();
@@ -110,9 +131,16 @@ export function CreateAchievementScreen() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [expReward, setExpReward] = useState('');
+  const [triggerCategory, setTriggerCategory] = useState(
+    initialLandmarkId ? 'location' : ''
+  );
   const [triggerType, setTriggerType] = useState(
     initialLandmarkId ? TRIGGER_TYPES.REACH_LANDMARK : '',
   );
+  const [categorySheetOpen, setCategorySheetOpen] = useState(false);
+  const [triggerSheetCategory, setTriggerSheetCategory] = useState(null);
+  const categorySheetOpenIntentRef = useRef(false);
+  const [categorySheetKey, setCategorySheetKey] = useState(0);
   const [triggerAmount, setTriggerAmount] = useState('');
   const [landmarkId, setLandmarkId] = useState(initialLandmarkId);
   const [imageAsset, setImageAsset] = useState(null);
@@ -139,7 +167,10 @@ export function CreateAchievementScreen() {
       setName(a.name ?? '');
       setDescription(a.description ?? '');
       setExpReward(a.expReward == null ? '' : String(a.expReward));
-      setTriggerType(a.triggerType ?? '');
+      const loadedType = a.triggerType ?? '';
+      const loadedDef = getTriggerDefinition(loadedType);
+      setTriggerCategory(loadedDef?.category ?? (loadedType ? 'location' : ''));
+      setTriggerType(loadedType);
       setTriggerAmount(a.triggerAmount == null ? '' : String(a.triggerAmount));
       setLandmarkId(a.landmarkId ?? '');
       const uri = a.image?.uri ?? a.image?.url ?? a.imageUrl ?? null;
@@ -254,25 +285,32 @@ export function CreateAchievementScreen() {
 
   const prompt = useMemo(() => achievementAiPrompt(name), [name]);
 
-  const triggerSelectOptions = useMemo(() => {
-    const reachLabel = selectedLandmarkName
+  const triggerCategoryOptions = useMemo(
+    () => TRIGGER_CATEGORIES.map((c) => ({ label: c.label, value: c.value })),
+    []
+  );
+
+  const triggerTypeOptions = useMemo(() => {
+    const defs = getTriggersForCategory(triggerCategory);
+    return defs.map((d) => ({
+      label: d.value === TRIGGER_TYPES.REACH_LANDMARK && selectedLandmarkName
+        ? `Reach ${selectedLandmarkName}`
+        : d.label,
+      value: d.value,
+      description: d.description,
+    }));
+  }, [triggerCategory, selectedLandmarkName]);
+
+  const selectedTriggerDef = getTriggerDefinition(triggerType);
+  const selectedTriggerLabel = selectedTriggerDef
+    ? (selectedTriggerDef.value === TRIGGER_TYPES.REACH_LANDMARK && selectedLandmarkName
       ? `Reach ${selectedLandmarkName}`
-      : 'Reach a landmark';
-    return [
-      {
-        label: reachLabel,
-        value: TRIGGER_TYPES.REACH_LANDMARK,
-        description: TRIGGER_DESCRIPTIONS[TRIGGER_TYPES.REACH_LANDMARK],
-        icon: <Ionicons name={TRIGGER_ICONS[TRIGGER_TYPES.REACH_LANDMARK]} size={18} color={colors.primary} />,
-      },
-      ...Object.entries(TRIGGER_LABELS).map(([type, label]) => ({
-        label,
-        value: type,
-        description: TRIGGER_DESCRIPTIONS[type],
-        icon: <Ionicons name={TRIGGER_ICONS[type]} size={18} color={colors.primary} />,
-      })),
-    ];
-  }, [selectedLandmarkName, colors.primary]);
+      : selectedTriggerDef.label)
+    : '';
+
+  const activePickerCategory = triggerSheetCategory;
+  const activePickerCategoryLabel = TRIGGER_CATEGORIES.find((c) => c.value === activePickerCategory)?.label || 'Trigger';
+  const pickerTriggerOptions = getTriggersForCategory(activePickerCategory);
 
   const amountField = TRIGGER_AMOUNT_FIELDS[triggerType];
 
@@ -302,11 +340,21 @@ export function CreateAchievementScreen() {
     }
   };
 
+  const handleSelectCategory = (category) => {
+    setTriggerCategory(category);
+    setTriggerType('');
+    setTriggerAmount('');
+    setErrors((prev) => ({ ...prev, triggerType: undefined, triggerAmount: undefined, landmarkId: undefined }));
+  };
+
   const handleSelectTrigger = (type) => {
     setTriggerType(type);
     // Never carry an amount across to a different trigger.
     setTriggerAmount('');
-    setErrors((prev) => ({ ...prev, triggerType: undefined, triggerAmount: undefined }));
+    if (type !== TRIGGER_TYPES.REACH_LANDMARK) {
+      setLandmarkId(initialLandmarkId || '');
+    }
+    setErrors((prev) => ({ ...prev, triggerType: undefined, triggerAmount: undefined, landmarkId: undefined }));
   };
 
   const handlePickImage = async () => {
@@ -479,7 +527,7 @@ export function CreateAchievementScreen() {
               <Text style={textStyles.bodyMuted}>
                 Achievements created here attach to the route you are
                 importing. Go back to Import Map, import a KML file, then add
-                achievements from there — or use Admin Settings to create a
+                achievements from there â€” or use Admin Settings to create a
                 standalone achievement.
               </Text>
               <Button
@@ -503,7 +551,7 @@ export function CreateAchievementScreen() {
           header={<AppHeader onBack={goBack} />}
         >
           <View style={styles.section}>
-            <LoadingState message="Loading achievement…" />
+            <LoadingState message="Loading achievementâ€¦" />
           </View>
         </Screen>
       </AdminOnlyGate>
@@ -549,27 +597,19 @@ export function CreateAchievementScreen() {
                   resizeMode="contain"
                 />
                 <View style={styles.artworkActions}>
-                  <Text style={[textStyles.subheading, styles.centeredArtworkText]}>
-                    Badge artwork
-                  </Text>
-                  <Text style={[textStyles.caption, styles.centeredArtworkText]}>
-                    This is how the badge will appear to walkers.
-                  </Text>
                   <View style={styles.imageButtons}>
                     <Button
-                      size="sm"
+                      size="xs"
                       variant="secondary"
                       label="Replace image"
                       icon="image-outline"
                       onPress={handlePickImage}
                     />
                     <Button
-                      size="sm"
-                      variant="ghost"
+                      size="xs"
+                      variant="destructive"
                       label="Remove"
                       icon="trash-outline"
-                      iconColor={colors.error}
-                      textStyle={{ color: colors.error }}
                       onPress={() => setImageAsset(null)}
                     />
                   </View>
@@ -657,7 +697,7 @@ export function CreateAchievementScreen() {
           />
           <Input
             label="Description"
-            placeholder="What the walker earns this for…"
+            placeholder="What the walker earns this forâ€¦"
             value={description}
             onChangeText={setDescription}
             multiline
@@ -688,18 +728,30 @@ export function CreateAchievementScreen() {
               </Text>
             </View>
           ) : null}
-          <Select
-            label="Trigger"
-            presentation="sheet"
-            floatingLabel={false}
-            surface={colors.surfaceInset}
-            accent={colors.primary} fieldStyle={{ backgroundColor: colors.surfaceInset, borderWidth: 1, borderColor: colors.border, height: 48 }}
-            options={triggerSelectOptions}
-            value={triggerType || null}
-            onValueChange={(val) => handleSelectTrigger(val)}
-            placeholder="Choose a trigger"
-            error={errors.triggerType}
-          />
+          <View style={styles.fieldBlock}>
+            <Text style={textStyles.label}>Trigger</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Choose trigger"
+              onPress={() => {
+                categorySheetOpenIntentRef.current = true;
+                setTriggerSheetCategory(null);
+                setCategorySheetKey((k) => k + 1);
+                setCategorySheetOpen(true);
+              }}
+              style={({ pressed }) => [
+                styles.triggerField,
+                { borderColor: errors.triggerType ? colors.error : (categorySheetOpen ? colors.primary : colors.border), backgroundColor: colors.surfaceInset },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={[styles.triggerFieldText, { color: selectedTriggerLabel ? colors.text : colors.textMuted }]} numberOfLines={1}>
+                {selectedTriggerLabel || 'Choose a trigger'}
+              </Text>
+              <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+            </Pressable>
+            {errors.triggerType ? <ErrorText message={errors.triggerType} /> : null}
+          </View>
 
           {triggerType === TRIGGER_TYPES.REACH_LANDMARK ? (
             isDraftMode ? (
@@ -733,7 +785,7 @@ export function CreateAchievementScreen() {
             ) : !officialLandmarks ? (
               <View style={styles.fieldBlock}>
                 <Text style={textStyles.label}>Landmark</Text>
-                <LoadingState message="Loading landmarks…" />
+                <LoadingState message="Loading landmarksâ€¦" />
               </View>
             ) : officialLandmarks.length ? (
               <Select
@@ -784,7 +836,7 @@ export function CreateAchievementScreen() {
               size="lg"
               color={colors.primary}
               state={saveState}
-              loadingText="Saving…"
+              loadingText="Savingâ€¦"
               successText={isCatalogEdit ? 'Changes published' : 'Achievement saved'}
               errorText="Try again"
               onPress={handleSave}
@@ -812,6 +864,93 @@ export function CreateAchievementScreen() {
         </View>
         </KitProvider>
       </Screen>
+
+      <AppBottomSheet
+        key={`cat-sheet-${categorySheetKey}`}
+        open={categorySheetOpen}
+        onClose={() => {
+          if (!categorySheetOpenIntentRef.current) return;
+          categorySheetOpenIntentRef.current = false;
+          setCategorySheetOpen(false);
+          setTriggerSheetCategory(null);
+        }}
+        title="Choose trigger category"
+        scrollable
+        showsScrollIndicator={false}
+        showClose
+      >
+        <View style={styles.pickerList}>
+          {TRIGGER_CATEGORIES.map((cat) => (
+            <Pressable
+              key={cat.value}
+              accessibilityRole="button"
+              accessibilityLabel={cat.label}
+              onPress={() => setTriggerSheetCategory(cat.value)}
+              style={({ pressed }) => [styles.pickerRow, pressed && styles.pressed]}
+            >
+              <View style={styles.pickerRowText}>
+                <Text style={[styles.pickerRowLabel, { color: colors.text }]} numberOfLines={1}>
+                  {cat.label}
+                </Text>
+                <Text style={textStyles.caption} numberOfLines={1}>
+                  {getTriggersForCategory(cat.value).length} triggers
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </Pressable>
+          ))}
+        </View>
+      </AppBottomSheet>
+
+      <AppBottomSheet
+        open={Boolean(categorySheetOpen && activePickerCategory)}
+        onClose={() => setTriggerSheetCategory(null)}
+        title={activePickerCategoryLabel}
+        scrollable
+        showsScrollIndicator={false}
+        showClose
+      >
+        <View style={styles.pickerList}>
+          {pickerTriggerOptions.map((def) => {
+            const isActive = triggerType === def.value;
+            const label = def.value === TRIGGER_TYPES.REACH_LANDMARK && selectedLandmarkName
+              ? `Reach ${selectedLandmarkName}`
+              : def.label;
+            return (
+              <Pressable
+                key={def.value}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isActive }}
+                accessibilityLabel={label}
+                onPress={() => {
+                  setTriggerCategory(def.category);
+                  setTriggerType(def.value);
+                  setTriggerAmount('');
+                  if (def.value !== TRIGGER_TYPES.REACH_LANDMARK) {
+                    setLandmarkId(initialLandmarkId || '');
+                  }
+                  setErrors((prev) => ({ ...prev, triggerType: undefined, triggerAmount: undefined, landmarkId: undefined }));
+                  categorySheetOpenIntentRef.current = false;
+                  setCategorySheetOpen(false);
+                  setTriggerSheetCategory(null);
+                }}
+                style={({ pressed }) => [styles.pickerRow, isActive && styles.pickerRowActive, pressed && styles.pressed]}
+              >
+                <Ionicons name={TRIGGER_ICONS[def.value] || 'flash-outline'} size={18} color={isActive ? colors.primary : colors.textMuted} />
+                <View style={styles.pickerRowText}>
+                  <Text style={[styles.pickerRowLabel, { color: isActive ? colors.primary : colors.text }]} numberOfLines={1}>
+                    {label}
+                  </Text>
+                  {def.description ? (
+                    <Text style={textStyles.caption} numberOfLines={2}>{def.description}</Text>
+                  ) : null}
+                </View>
+                {isActive ? <Ionicons name="checkmark" size={18} color={colors.primary} /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      </AppBottomSheet>
 
       <ConfirmActionDialog
         visible={confirmDiscard}
@@ -939,6 +1078,62 @@ const createStyles = ({ colors }, responsive) =>
     },
     fieldBlock: {
       gap: 6,
+    },
+    triggerField: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      borderRadius: radii.md,
+      borderWidth: 1,
+    },
+    triggerFieldText: {
+      flex: 1,
+      fontSize: 15,
+    },
+    pickerList: {
+      gap: 0,
+      paddingBottom: spacing.md,
+    },
+    pickerRow: {
+      minHeight: 52,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      borderRadius: radii.md,
+    },
+    pickerRowActive: {
+      backgroundColor: colors.surfaceInset,
+    },
+    pickerRowText: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
+    pickerRowLabel: {
+      fontSize: 15,
+      fontWeight: fontWeights.medium,
+    },
+    pickerBackRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+    },
+    pickerBackText: {
+      fontSize: 14,
+      fontWeight: fontWeights.semibold,
+    },
+    pickerDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.divider,
+      marginBottom: spacing.xs,
     },
     multiline: {
       minHeight: 72,
@@ -1102,3 +1297,15 @@ const createStyles = ({ colors }, responsive) =>
       opacity: 0.85,
     },
   });
+
+
+
+
+
+
+
+
+
+
+
+

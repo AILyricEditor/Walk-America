@@ -1,4 +1,4 @@
-import * as Haptics from 'expo-haptics';
+﻿import * as Haptics from 'expo-haptics';
 import React, { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
@@ -65,7 +65,7 @@ export interface BottomSheetProps {
   /** Node at the trailing end of the title row (e.g. a Reset or Done link). */
   headerRight?: React.ReactNode | undefined;
 
-  /** Round ✕ button in the header (default: shown with a title when dismissible and there's no headerRight). */
+  /** Round âœ• button in the header (default: shown with a title when dismissible and there's no headerRight). */
   showClose?: boolean | undefined;
 
   /** Screen-reader name of the close button (default: the kit's `labels.close`). */
@@ -94,7 +94,7 @@ export interface BottomSheetProps {
   /** Light impact on open and a selection tick on each snap (default true). */
   haptics?: boolean | undefined;
 
-  /** Max backdrop dim at the highest snap point, 0–1 (default 1 = theme overlay). */
+  /** Max backdrop dim at the highest snap point, 0â€“1 (default 1 = theme overlay). */
   backdropOpacity?: number | undefined;
 
   /** Extra bottom padding for the home indicator (default: platform safe inset). */
@@ -115,7 +115,7 @@ export interface BottomSheetProps {
 
 
 const DEFAULT_BOTTOM_INSET = Platform.select({ ios: 20, android: 12, default: 16 }) ?? 16;
-/** Kit gentle, firmed up — glides between detents without bouncing past them. */
+/** Kit gentle, firmed up â€” glides between detents without bouncing past them. */
 const SNAP_SPRING = { ...motion.gentle, damping: 29, stiffness: 220, mass: 0.9 };
 /** The sheet handles reduced motion itself, so Reanimated must not also skip its animations. */
 const KEEP = ReduceMotion.Never;
@@ -221,7 +221,7 @@ export function BottomSheet({
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
 
   const [mounted, setMounted] = useState(open);
-  const [expanded, setExpanded] = useState(false); // at the top snap → body scrolls
+  const [expanded, setExpanded] = useState(false); // at the top snap â†’ body scrolls
   const [kbPad, setKbPad] = useState(0);
   const shown = useRef(false); // auto: slid in once measured
   const rootRef = useRef<ComponentRef<typeof View>>(null);
@@ -236,11 +236,11 @@ export function BottomSheet({
   const settle = (to: number, velocity = 0, close = false) => {
     'worklet';
     busy.set(true);
+    if (close) scheduleOnRN(onClose);
     const done = (finished?: boolean) => {
       'worklet';
       if (!finished) return;
       busy.set(false);
-      if (close) scheduleOnRN(onClose);
     };
     y.set(
       reduceMotion
@@ -312,7 +312,7 @@ export function BottomSheet({
   }, [snapIndex]);
 
   // Keyboard: lift the sheet by however much the keyboard overlaps the screen (0 when the window
-  // already resized for it), but never push its top past TOP_GAP — the rest becomes scroll padding.
+  // already resized for it), but never push its top past TOP_GAP â€” the rest becomes scroll padding.
   useEffect(() => {
     if (!mounted || !avoidKeyboard) return;
     const ios = Platform.OS === 'ios';
@@ -653,3 +653,4 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
 });
+

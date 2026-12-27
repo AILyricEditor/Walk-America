@@ -11,6 +11,7 @@ import {
 } from './health';
 import { readSimulatedSteps } from './simulatedSteps';
 import { shiftDateString } from './validation';
+import { useStepAchievementAwards } from './useStepAchievementAwards';
 
 const AVAILABILITY = {
   CHECKING: 'checking',
@@ -154,6 +155,14 @@ export function useWalkingStats(today) {
   const canRead =
     simulateSteps ||
     (availability.status === AVAILABILITY.READY && permission === PERMISSION.GRANTED);
+  const canReadRealSteps =
+    !simulateSteps &&
+    availability.status === AVAILABILITY.READY &&
+    permission === PERMISSION.GRANTED;
+
+  // Phase 4: evaluate real Health Connect lifetime totals for step achievements.
+  // No-ops when signed out, unavailable, permission denied, or simulated.
+  useStepAchievementAwards({ canReadRealSteps });
 
   const stepsQuery = useQuery({
     queryKey: walkingStatsQueryKey(

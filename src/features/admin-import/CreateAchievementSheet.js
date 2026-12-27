@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
@@ -151,8 +151,8 @@ export function CreateAchievementSheet({ open, onClose, initialLandmarkId = null
             <View style={styles.artworkPreviewWrap}>
               <Image source={{ uri: imageAsset.uri }} style={styles.artworkPreview} resizeMode="contain" />
               <View style={styles.imageButtons}>
-                <Button size="sm" variant="secondary" label="Replace" icon="image-outline" onPress={handlePickImage} />
-                <Button size="sm" variant="ghost" label="Remove" icon="trash-outline" iconColor={colors.error} textStyle={{ color: colors.error }} onPress={() => setImageAsset(null)} />
+                <Button size="xs" variant="secondary" label="Replace" icon="image-outline" onPress={handlePickImage} />
+                <Button size="xs" variant="destructive" label="Remove" icon="trash-outline" onPress={() => setImageAsset(null)} />
               </View>
             </View>
           ) : (
@@ -319,3 +319,4 @@ const createStyles = ({ colors }) =>
     expInput: { flex: 1, paddingVertical: spacing.sm, fontSize: fontSizes.md },
     pressed: { opacity: 0.84 },
   });
+

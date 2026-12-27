@@ -1,0 +1,154 @@
+﻿import { useEffect, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { useAuth } from '../../providers/AuthProvider';
+import { readStepsBetween } from './health';
+import { earnedAchievementsKeys, useEarnedAchievements } from '../profile/useEarnedAchievements';
+import {
+  awardAchievement,
+  fetchStepsReachedAchievements,
+} from '../profile/stepAchievementsApi';
+
+/**
+ * Phase 4: automatic `steps_reached` achievement evaluation.
+ *
+ * Reads a real Health Connect lifetime step total (all-time range aggregate,
+ * not the 365-day analytics window), compares it to `steps_reached`
+ * achievement definitions, and awards qualifying achievements through the
+ * secure Phase 3 RPC. Simulated steps are never used.
+ */
+
+const LIFETIME_STEPS_START_ISO = '2000-01-01T00:00:00.000Z';
+const LIFETIME_STEPS_REFRESH_MS = 60 * 1000;
+
+export const stepAchievementKeys = {
+  all: ['step-achievements'],
+  definitions: () => [...stepAchievementKeys.all, 'definitions', 'steps_reached'],
+  lifetimeSteps: (userId) => [...stepAchievementKeys.all, userId, 'lifetime-steps'],
+};
+
+async function readLifetimeSteps() {
+  const result = await readStepsBetween(
+    LIFETIME_STEPS_START_ISO,
+    new Date().toISOString(),
+  );
+  return result?.steps ?? null;
+}
+
+export function useStepAchievementAwards({ canReadRealSteps = false } = {}) {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const queryClient = useQueryClient();
+  const attemptedIdsRef = useRef(new Set());
+  const inFlightRef = useRef(false);
+
+  const enabled = Boolean(userId) && canReadRealSteps;
+
+  const lifetimeStepsQuery = useQuery({
+    queryKey: stepAchievementKeys.lifetimeSteps(userId),
+    queryFn: readLifetimeSteps,
+    enabled,
+    retry: false,
+    refetchInterval: enabled ? LIFETIME_STEPS_REFRESH_MS : false,
+    staleTime: 30 * 1000,
+  });
+
+  const definitionsQuery = useQuery({
+    queryKey: stepAchievementKeys.definitions(),
+    queryFn: fetchStepsReachedAchievements,
+    enabled,
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const earnedQuery = useEarnedAchievements(enabled ? userId : null);
+
+  const lifetimeSteps = lifetimeStepsQuery.data;
+  const definitions = definitionsQuery.data;
+  const earnedAchievements = earnedQuery.data?.achievements;
+
+  useEffect(() => {
+    if (!enabled || inFlightRef.current) {
+      return;
+    }
+
+    if (!Number.isFinite(lifetimeSteps) || lifetimeSteps < 0) {
+      return;
+    }
+
+    if (!Array.isArray(definitions) || !Array.isArray(earnedAchievements)) {
+      return;
+    }
+
+    const ownedIds = new Set(
+      earnedAchievements
+        .map((achievement) => achievement?.achievementId)
+        .filter(Boolean),
+    );
+
+    const qualifying = definitions.filter((achievement) => {
+      if (!achievement?.id || !Number.isFinite(achievement.triggerAmount)) {
+        return false;
+      }
+      if (lifetimeSteps < achievement.triggerAmount) {
+        return false;
+      }
+      if (ownedIds.has(achievement.id)) {
+        return false;
+      }
+      if (attemptedIdsRef.current.has(achievement.id)) {
+        return false;
+      }
+      return true;
+    });
+
+    if (qualifying.length === 0) {
+      return;
+    }
+
+    let cancelled = false;
+    inFlightRef.current = true;
+
+    (async () => {
+      let awardedAny = false;
+
+      for (const achievement of qualifying) {
+        if (cancelled) {
+          break;
+        }
+
+        try {
+          const result = await awardAchievement(achievement.id);
+          attemptedIdsRef.current.add(achievement.id);
+          if (result?.awarded) {
+            awardedAny = true;
+          }
+        } catch (error) {
+          // Do not block walking stats; allow a later retry for this id.
+          console.warn('[achievements] step award failed', {
+            achievementId: achievement.id,
+            message: error?.message ?? String(error),
+          });
+        }
+      }
+
+      if (!cancelled && awardedAny) {
+        queryClient.invalidateQueries({
+          queryKey: earnedAchievementsKeys.all,
+        });
+      }
+    })()
+      .catch((error) => {
+        console.warn('[achievements] step evaluation failed', {
+          message: error?.message ?? String(error),
+        });
+      })
+      .finally(() => {
+        inFlightRef.current = false;
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, lifetimeSteps, definitions, earnedAchievements, queryClient]);
+}
