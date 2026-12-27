@@ -752,11 +752,18 @@ const createStyles = ({ colors }, responsive) =>
     },
     uploadSurface: {
       gap: spacing.md,
+      padding: spacing.lg,
+      minHeight: 170,
+      justifyContent: 'center',
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      borderColor: colors.border,
+      borderStyle: 'dashed',
+      backgroundColor: colors.surfaceInset,
     },
     uploadEmpty: {
       alignItems: 'center',
       gap: spacing.sm,
-      paddingVertical: spacing.md,
     },
     centeredAction: {
       alignSelf: 'center',

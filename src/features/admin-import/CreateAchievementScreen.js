@@ -20,6 +20,7 @@ import {
   LoadingState,
   Screen,
 } from '../../components';
+import { Select } from '../../components/ui/select';
 import { ErrorText } from '../../components/ErrorText';
 import { StatefulButton } from '../../components/ui/stateful-button';
 import { useSectionBack } from '../../hooks/useSectionBack';
@@ -93,7 +94,9 @@ export function CreateAchievementScreen() {
     ? params.draftAchievementId[0]
     : params.draftAchievementId;
   const isDraftMode = source !== 'standalone';
-  const isEditMode = Boolean(paramAchievementId || paramDraftAchievementId);
+  const isCatalogEdit = Boolean(paramAchievementId);
+  const isDraftEdit = Boolean(paramDraftAchievementId);
+  const isEditMode = isCatalogEdit || isDraftEdit;
 
   const goBack = useSectionBack();
   const { theme } = useTheme();
@@ -115,7 +118,6 @@ export function CreateAchievementScreen() {
   const [imageAsset, setImageAsset] = useState(null);
   const [imageError, setImageError] = useState(null);
   const [errors, setErrors] = useState({});
-  const [triggerOpen, setTriggerOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [promptCopied, setPromptCopied] = useState(false);
   const [saveState, setSaveState] = useState('idle');
@@ -252,19 +254,25 @@ export function CreateAchievementScreen() {
 
   const prompt = useMemo(() => achievementAiPrompt(name), [name]);
 
-  const triggerOptions = useMemo(() => {
+  const triggerSelectOptions = useMemo(() => {
     const reachLabel = selectedLandmarkName
       ? `Reach ${selectedLandmarkName}`
       : 'Reach a landmark';
     return [
-      { type: TRIGGER_TYPES.REACH_LANDMARK, label: reachLabel },
-      ...Object.entries(TRIGGER_LABELS).map(([type, label]) => ({ type, label })),
+      {
+        label: reachLabel,
+        value: TRIGGER_TYPES.REACH_LANDMARK,
+        description: TRIGGER_DESCRIPTIONS[TRIGGER_TYPES.REACH_LANDMARK],
+        icon: <Ionicons name={TRIGGER_ICONS[TRIGGER_TYPES.REACH_LANDMARK]} size={18} color={colors.primary} />,
+      },
+      ...Object.entries(TRIGGER_LABELS).map(([type, label]) => ({
+        label,
+        value: type,
+        description: TRIGGER_DESCRIPTIONS[type],
+        icon: <Ionicons name={TRIGGER_ICONS[type]} size={18} color={colors.primary} />,
+      })),
     ];
-  }, [selectedLandmarkName]);
-
-  const selectedTriggerLabel =
-    triggerOptions.find((option) => option.type === triggerType)?.label ??
-    'Choose a trigger';
+  }, [selectedLandmarkName, colors.primary]);
 
   const amountField = TRIGGER_AMOUNT_FIELDS[triggerType];
 
@@ -298,7 +306,6 @@ export function CreateAchievementScreen() {
     setTriggerType(type);
     // Never carry an amount across to a different trigger.
     setTriggerAmount('');
-    setTriggerOpen(false);
     setErrors((prev) => ({ ...prev, triggerType: undefined, triggerAmount: undefined }));
   };
 
@@ -445,8 +452,8 @@ export function CreateAchievementScreen() {
       setSaveState('success');
       toast.success(
         paramDraftAchievementId
-          ? 'Draft achievement updated'
-          : isEditMode
+          ? 'Achievement added to route'
+          : isCatalogEdit
             ? 'Achievement updated'
             : (isDraftMode ? 'Achievement added to route' : 'Achievement saved')
       );
@@ -524,95 +531,6 @@ export function CreateAchievementScreen() {
     );
   }
 
-  const renderLandmarkChoices = () => {
-    if (isDraftMode) {
-      if (!draftLandmarks.length) {
-        return (
-          <ErrorText message="This route has no landmarks yet. Add one in the full-screen map editor first." />
-        );
-      }
-      return (
-        <View style={styles.chipRow}>
-          {draftLandmarks.map((landmark) => {
-            const isActive = landmarkId === landmark.id;
-            return (
-              <Pressable
-                key={landmark.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isActive }}
-                accessibilityLabel={landmark.name || 'Untitled landmark'}
-                onPress={() => setLandmarkId(landmark.id)}
-                style={({ pressed }) => [
-                  styles.chip,
-                  isActive && styles.chipActive,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.chipLabel,
-                    { color: isActive ? colors.primary : colors.text },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {landmark.name || 'Untitled landmark'}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      );
-    }
-
-    if (officialLandmarksError) {
-      return (
-        <ErrorText message={officialLandmarksError} />
-      );
-    }
-    if (!officialLandmarks) {
-      return <LoadingState message="Loading landmarks…" />;
-    }
-    if (!officialLandmarks.length) {
-      return (
-        <Text style={textStyles.caption}>
-          No official landmarks exist yet. Import a route with landmarks
-          first.
-        </Text>
-      );
-    }
-    return officialLandmarks.map((landmark) => {
-      const isActive = landmarkId === landmark.id;
-      return (
-        <Pressable
-          key={landmark.id}
-          accessibilityRole="button"
-          accessibilityState={{ selected: isActive }}
-          accessibilityLabel={landmark.name}
-          onPress={() => setLandmarkId(landmark.id)}
-          style={({ pressed }) => [
-            styles.landmarkRow,
-            isActive && styles.landmarkRowActive,
-            pressed && styles.pressed,
-          ]}
-        >
-          <View style={styles.landmarkRowText}>
-            <Text style={textStyles.body} numberOfLines={1}>
-              {landmark.name}
-            </Text>
-            {landmark.routeTitle ? (
-              <Text style={textStyles.caption} numberOfLines={1}>
-                {landmark.routeTitle}
-              </Text>
-            ) : null}
-          </View>
-          {isActive ? (
-            <Ionicons name="checkmark-circle" size={18} color={colors.primary} />
-          ) : null}
-        </Pressable>
-      );
-    });
-  };
-
   return (
     <AdminOnlyGate>
       <Screen
@@ -620,6 +538,7 @@ export function CreateAchievementScreen() {
         contentContainerStyle={styles.screen}
         header={<AppHeader ref={headerRef} onBack={goBack} beforeBack={beforeBack} />}
       >
+        <KitProvider scheme={theme.mode}>
         <Card style={styles.mainCard}>
           <View style={styles.artworkRow}>
             {imageAsset ? (
@@ -769,102 +688,79 @@ export function CreateAchievementScreen() {
               </Text>
             </View>
           ) : null}
-          <View style={styles.fieldBlock}>
-            <Text style={textStyles.label}>Trigger</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Trigger: ${selectedTriggerLabel}`}
-              accessibilityState={{ expanded: triggerOpen }}
-              onPress={() => setTriggerOpen((open) => !open)}
-              style={({ pressed }) => [
-                styles.dropdown,
-                triggerOpen && styles.dropdownOpen,
-                pressed && styles.pressed,
-              ]}
-            >
-              {triggerType ? (
-                <Ionicons
-                  name={TRIGGER_ICONS[triggerType]}
-                  size={18}
-                  color={colors.primary}
-                />
-              ) : null}
-              <Text
-                style={[
-                  styles.dropdownLabel,
-                  {
-                    color: triggerType ? colors.text : colors.textMuted,
-                  },
-                ]}
-                numberOfLines={1}
-              >
-                {selectedTriggerLabel}
-              </Text>
-              <Ionicons
-                name={triggerOpen ? 'chevron-up' : 'chevron-down'}
-                size={18}
-                color={colors.textMuted}
-              />
-            </Pressable>
-            {errors.triggerType ? (
-              <ErrorText message={errors.triggerType} />
-            ) : null}
-            {triggerOpen ? (
-              <View style={styles.dropdownList}>
-                {triggerOptions.map((option) => {
-                  const isActive = triggerType === option.type;
-                  return (
-                    <Pressable
-                      key={option.type}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isActive }}
-                      accessibilityLabel={option.label}
-                      onPress={() => handleSelectTrigger(option.type)}
-                      style={({ pressed }) => [
-                        styles.dropdownOption,
-                        isActive && styles.dropdownOptionActive,
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <Ionicons
-                        name={TRIGGER_ICONS[option.type]}
-                        size={18}
-                        color={isActive ? colors.primary : colors.textMuted}
-                      />
-                      <View style={styles.dropdownOptionText}>
-                        <Text
-                          style={[
-                            styles.dropdownOptionLabel,
-                            {
-                              color: isActive ? colors.primary : colors.text,
-                            },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {option.label}
-                        </Text>
-                        <Text style={textStyles.caption} numberOfLines={1}>
-                          {TRIGGER_DESCRIPTIONS[option.type]}
-                        </Text>
-                      </View>
-                      {isActive ? (
-                        <Ionicons name="checkmark" size={18} color={colors.primary} />
-                      ) : null}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : null}
-          </View>
+          <Select
+            label="Trigger"
+            presentation="sheet"
+            floatingLabel={false}
+            surface={colors.surfaceInset}
+            accent={colors.primary} fieldStyle={{ backgroundColor: colors.surfaceInset, borderWidth: 1, borderColor: colors.border, height: 48 }}
+            options={triggerSelectOptions}
+            value={triggerType || null}
+            onValueChange={(val) => handleSelectTrigger(val)}
+            placeholder="Choose a trigger"
+            error={errors.triggerType}
+          />
 
           {triggerType === TRIGGER_TYPES.REACH_LANDMARK ? (
-            <View style={styles.fieldBlock}>
-              <Text style={textStyles.label}>Landmark</Text>
-              {renderLandmarkChoices()}
-              {errors.landmarkId ? (
-                <ErrorText message={errors.landmarkId} />
-              ) : null}
-            </View>
+            isDraftMode ? (
+              draftLandmarks.length ? (
+                <Select
+                  label="Landmark"
+                  presentation="sheet"
+                  floatingLabel={false}
+                  surface={colors.surfaceInset}
+                  accent={colors.primary} fieldStyle={{ backgroundColor: colors.surfaceInset, borderWidth: 1, borderColor: colors.border, height: 48 }}
+                  options={draftLandmarks.map((lm) => ({
+                    label: lm.name || 'Untitled landmark',
+                    value: lm.id,
+                  }))}
+                  value={landmarkId || null}
+                  onValueChange={(val) => setLandmarkId(val)}
+                  placeholder="Choose a landmark"
+                  error={errors.landmarkId}
+                />
+              ) : (
+                <View style={styles.fieldBlock}>
+                  <Text style={textStyles.label}>Landmark</Text>
+                  <ErrorText message="This route has no landmarks yet. Add one in the full-screen map editor first." />
+                </View>
+              )
+            ) : officialLandmarksError ? (
+              <View style={styles.fieldBlock}>
+                <Text style={textStyles.label}>Landmark</Text>
+                <ErrorText message={officialLandmarksError} />
+              </View>
+            ) : !officialLandmarks ? (
+              <View style={styles.fieldBlock}>
+                <Text style={textStyles.label}>Landmark</Text>
+                <LoadingState message="Loading landmarks…" />
+              </View>
+            ) : officialLandmarks.length ? (
+              <Select
+                label="Landmark"
+                presentation="sheet"
+                floatingLabel={false}
+                searchable
+                surface={colors.surfaceInset}
+                accent={colors.primary} fieldStyle={{ backgroundColor: colors.surfaceInset, borderWidth: 1, borderColor: colors.border, height: 48 }}
+                options={officialLandmarks.map((lm) => ({
+                  label: lm.name,
+                  value: lm.id,
+                  description: lm.routeTitle || undefined,
+                }))}
+                value={landmarkId || null}
+                onValueChange={(val) => setLandmarkId(val)}
+                placeholder="Choose a landmark"
+                error={errors.landmarkId}
+              />
+            ) : (
+              <View style={styles.fieldBlock}>
+                <Text style={textStyles.label}>Landmark</Text>
+                <Text style={textStyles.caption}>
+                  No official landmarks exist yet. Import a route with landmarks first.
+                </Text>
+              </View>
+            )
           ) : null}
 
           {amountField ? (
@@ -883,22 +779,29 @@ export function CreateAchievementScreen() {
         </Card>
 
         <View style={[styles.section, styles.actionBlock]}>
-          <KitProvider scheme={theme.mode}>
             <StatefulButton
               block
               size="lg"
               color={colors.primary}
               state={saveState}
               loadingText="Saving…"
-              successText={isEditMode ? 'Changes published' : 'Achievement saved'}
+              successText={isCatalogEdit ? 'Changes published' : 'Achievement saved'}
               errorText="Try again"
               onPress={handleSave}
             >
-              {isEditMode ? 'Publish changes' : 'Create Achievement'}
+              {isCatalogEdit ? 'Publish changes' : 'Create Achievement'}
             </StatefulButton>
-          </KitProvider>
           {submitError && saveState === 'error' ? (
             <ErrorText message={submitError} />
+          ) : null}
+          {!isCatalogEdit ? (
+            <Button
+              variant="secondary"
+              label="Save Draft"
+              icon="bookmark-outline"
+              disabled={saveState === 'loading'}
+              onPress={handleSave}
+            />
           ) : null}
           <Button
             variant="ghost"
@@ -907,6 +810,7 @@ export function CreateAchievementScreen() {
             onPress={requestBack}
           />
         </View>
+        </KitProvider>
       </Screen>
 
       <ConfirmActionDialog
@@ -976,7 +880,7 @@ const createStyles = ({ colors }, responsive) =>
     artworkPlaceholder: {
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: 1,
+      borderWidth: 2,
       borderColor: colors.border,
       borderStyle: 'dashed',
       backgroundColor: colors.surfaceInset,

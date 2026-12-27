@@ -5,6 +5,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 
 import { AppBottomSheet, Button, Input } from '../../components';
+import { Select } from '../../components/ui/select';
 import { ErrorText } from '../../components/ErrorText';
 import { StatefulButton } from '../../components/ui/stateful-button';
 import { KitProvider } from '../../lib/kit';
@@ -143,7 +144,8 @@ export function CreateAchievementSheet({ open, onClose, initialLandmarkId = null
       showsScrollIndicator={false}
       showClose
     >
-      <View style={styles.content}>
+      <KitProvider scheme={theme.mode}>
+        <View style={styles.content}>
         <View style={styles.artworkRow}>
           {imageAsset ? (
             <View style={styles.artworkPreviewWrap}>
@@ -224,17 +226,17 @@ export function CreateAchievementSheet({ open, onClose, initialLandmarkId = null
           </View>
           {!initialLandmarkId ? (
             draft.landmarks.length ? (
-              <View style={styles.chipRow}>
-                {draft.landmarks.map((lm) => {
-                  const active = (landmarkId || initialLandmarkId) === lm.id;
-                  return (
-                    <Pressable key={lm.id} accessibilityRole="button" onPress={() => { setLandmarkId(lm.id); setSubmitError(null); }}
-                      style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && styles.pressed]}>
-                      <Text style={[styles.chipLabel, { color: active ? colors.primary : colors.text }]} numberOfLines={1}>{lm.name || 'Untitled landmark'}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <Select
+                label="Landmark"
+                presentation="sheet"
+                floatingLabel={false}
+                surface={colors.surfaceInset}
+                accent={colors.primary} fieldStyle={{ backgroundColor: colors.surfaceInset, borderWidth: 1, borderColor: colors.border, height: 48 }}
+                options={draft.landmarks.map((lm) => ({ label: lm.name || 'Untitled landmark', value: lm.id }))}
+                value={(landmarkId || initialLandmarkId) || null}
+                onValueChange={(val) => { setLandmarkId(val); setSubmitError(null); }}
+                placeholder="Choose a landmark"
+              />
             ) : (
               <View style={styles.errorRow}><Ionicons name="alert-circle" size={14} color={colors.error} /><Text style={[textStyles.caption, styles.errorText]}>No landmarks yet. Add one in the map editor first.</Text></View>
             )
@@ -252,7 +254,6 @@ export function CreateAchievementSheet({ open, onClose, initialLandmarkId = null
 
         {submitError ? <View style={styles.errorRow}><Ionicons name="alert-circle" size={14} color={colors.error} /><Text style={[textStyles.caption, styles.errorText]}>{submitError}</Text></View> : null}
 
-        <KitProvider scheme={theme.mode}>
           <StatefulButton
             block
             size="lg"
@@ -264,8 +265,8 @@ export function CreateAchievementSheet({ open, onClose, initialLandmarkId = null
           >
             Add achievement
           </StatefulButton>
-        </KitProvider>
-      </View>
+        </View>
+      </KitProvider>
     </AppBottomSheet>
   );
 }
@@ -276,7 +277,7 @@ const createStyles = ({ colors }) =>
     artworkRow: { alignItems: 'center', gap: spacing.sm },
     artworkPreviewWrap: { alignItems: 'center', gap: spacing.sm },
     artworkPreview: { width: 140, height: 140, borderRadius: radii.lg },
-    artworkPlaceholder: { borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceInset },
+    artworkPlaceholder: { borderWidth: 2, borderColor: colors.border, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceInset },
     artworkDrop: { width: '100%', minHeight: 170, padding: spacing.lg, gap: spacing.sm },
     imageButtons: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: spacing.sm },
     aiBlock: { gap: spacing.sm },
