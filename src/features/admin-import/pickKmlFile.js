@@ -7,28 +7,13 @@ function pickWebKmlFile() {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/xml,text/xml';
-    input.style.position = 'fixed';
-    input.style.left = '-9999px';
-    input.style.opacity = '0';
-    document.body.appendChild(input);
-
-    let settled = false;
-    const finish = (value) => {
-      if (settled) return;
-      settled = true;
-      input.remove();
-      resolve(value);
-    };
-
-    input.addEventListener('change', () => {
+    input.onchange = async () => {
       const file = input.files?.[0];
-      if (!file) return finish(null);
-      finish({ name: file.name, file });
-    });
-
-    // Cancel event (supported in modern browsers).
-    input.addEventListener('cancel', () => finish(null));
-
+      if (!file) return resolve(null);
+      resolve({ name: file.name, file });
+    };
+    // cancel case
+    input.addEventListener('cancel', () => resolve(null));
     input.click();
   });
 }

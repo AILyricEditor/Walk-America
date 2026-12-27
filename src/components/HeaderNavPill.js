@@ -86,7 +86,7 @@ function BackGlyph({ size, color }) {
  * exit is visible instead of disappearing into the layout change. Every run is
  * tokenized so an interrupted animation can never complete a stale callback.
  */
-function HeaderNavPillInner({
+export const HeaderNavPill = forwardRef(function HeaderNavPill({
   onBack,
   beforeBack,
   style,
@@ -560,9 +560,7 @@ function HeaderNavPillInner({
       ) : null}
     </View>
   );
-}
-
-export const HeaderNavPill = forwardRef(HeaderNavPillInner);
+});
 
 const styles = StyleSheet.create({
   pill: {
@@ -587,4 +585,3 @@ const styles = StyleSheet.create({
     borderRadius: 1,
   },
 });
-

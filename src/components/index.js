@@ -1,6 +1,7 @@
 export { Badge } from './Badge';
 export { AnimatedNumber } from './AnimatedNumber';
 export { AppBottomSheet } from './AppBottomSheet';
+export { AppDialog } from './AppDialog';
 export { AppHeader } from './AppHeader';
 export { HeaderNavPill } from './HeaderNavPill';
 export { Brand } from './Brand';

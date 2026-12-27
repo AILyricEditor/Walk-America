@@ -291,6 +291,20 @@ export function AdminRouteDraftProvider({ children }) {
     return entry;
   }, []);
 
+  /** Updates a draft achievement (local draft only). */
+  const updateDraftAchievement = useCallback((id, patch) => {
+    if (!id || !patch || typeof patch !== 'object') return;
+    setDraft((prev) => {
+      if (prev.savedRouteId) return prev;
+      return {
+        ...prev,
+        achievements: prev.achievements.map((item) =>
+          item.id === id ? { ...item, ...patch } : item
+        ),
+      };
+    });
+  }, []);
+
   /** Adds an existing catalog achievement as a route association. */
   const addExistingDraftAchievement = useCallback((catalog, landmarkId) => {
     const entry = {
@@ -402,6 +416,7 @@ export function AdminRouteDraftProvider({ children }) {
       acceptSuggestion,
       ignoreSuggestion,
       addDraftAchievement,
+      updateDraftAchievement,
       addExistingDraftAchievement,
       removeDraftAchievement,
       markSaved,
@@ -421,6 +436,7 @@ export function AdminRouteDraftProvider({ children }) {
       acceptSuggestion,
       ignoreSuggestion,
       addDraftAchievement,
+      updateDraftAchievement,
       addExistingDraftAchievement,
       removeDraftAchievement,
       markSaved,

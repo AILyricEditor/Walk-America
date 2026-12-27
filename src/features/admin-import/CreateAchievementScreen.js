@@ -40,7 +40,9 @@ import {
 } from './achievementValidation';
 import {
   createCatalogAchievement,
+  fetchAchievementById,
   fetchOfficialLandmarks,
+  updateCatalogAchievement,
   uploadAchievementArtwork,
 } from './achievementsApi';
 import { ConfirmActionDialog } from '../privacy/ConfirmActionDialog';
@@ -84,14 +86,21 @@ export function CreateAchievementScreen() {
   const paramLandmarkId = Array.isArray(params.landmarkId)
     ? params.landmarkId[0]
     : params.landmarkId;
+  const paramAchievementId = Array.isArray(params.achievementId)
+    ? params.achievementId[0]
+    : params.achievementId;
+  const paramDraftAchievementId = Array.isArray(params.draftAchievementId)
+    ? params.draftAchievementId[0]
+    : params.draftAchievementId;
   const isDraftMode = source !== 'standalone';
+  const isEditMode = Boolean(paramAchievementId || paramDraftAchievementId);
 
   const goBack = useSectionBack();
   const { theme } = useTheme();
   const { textStyles, colors } = theme;
   const styles = useResponsiveThemedStyles(createStyles);
   const { user } = useAuth();
-  const { draft, addDraftAchievement } = useAdminRouteDraft();
+  const { draft, addDraftAchievement, updateDraftAchievement } = useAdminRouteDraft();
 
   const initialLandmarkId = isDraftMode ? (paramLandmarkId ?? '') : '';
 
@@ -116,13 +125,76 @@ export function CreateAchievementScreen() {
   const copiedTimerRef = useRef(null);
   const headerRef = useRef(null);
   const discardConfirmedRef = useRef(false);
+  const [loadingExisting, setLoadingExisting] = useState(isEditMode);
+  const loadedExistingRef = useRef(false);
+  const [existingImagePath, setExistingImagePath] = useState(null);
+  const initialRef = useRef(null);
+
+  useEffect(() => {
+    if (!isEditMode || loadedExistingRef.current) return;
+
+    const apply = (a) => {
+      setName(a.name ?? '');
+      setDescription(a.description ?? '');
+      setExpReward(a.expReward == null ? '' : String(a.expReward));
+      setTriggerType(a.triggerType ?? '');
+      setTriggerAmount(a.triggerAmount == null ? '' : String(a.triggerAmount));
+      setLandmarkId(a.landmarkId ?? '');
+      const uri = a.image?.uri ?? a.image?.url ?? a.imageUrl ?? null;
+      const path = a.imagePath ?? a.image?.path ?? null;
+      if (uri || path) {
+        setImageAsset({ uri: uri || '', base64: null, mimeType: null, existing: true });
+        setExistingImagePath(path);
+      } else {
+        setImageAsset(null);
+        setExistingImagePath(null);
+      }
+      initialRef.current = {
+        name: a.name ?? '',
+        description: a.description ?? '',
+        expReward: a.expReward == null ? '' : String(a.expReward),
+        triggerType: a.triggerType ?? '',
+        triggerAmount: a.triggerAmount == null ? '' : String(a.triggerAmount),
+        landmarkId: a.landmarkId ?? '',
+        imageKey: uri || path || '',
+      };
+      loadedExistingRef.current = true;
+      setLoadingExisting(false);
+    };
+
+    if (paramDraftAchievementId) {
+      const found = draft.achievements.find((x) => x.id === paramDraftAchievementId);
+      if (found) {
+        apply(found);
+      } else {
+        setSubmitError('Draft achievement not found.');
+        setLoadingExisting(false);
+      }
+      return;
+    }
+
+    if (paramAchievementId) {
+      let cancelled = false;
+      fetchAchievementById(paramAchievementId)
+        .then((data) => {
+          if (cancelled) return;
+          apply(data);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setSubmitError(err?.message || 'Could not load achievement.');
+          setLoadingExisting(false);
+        });
+      return () => { cancelled = true; };
+    }
+  }, [isEditMode, paramAchievementId, paramDraftAchievementId, draft.achievements]);
 
   // Persisted landmarks are only needed for standalone reach triggers.
   const [officialLandmarks, setOfficialLandmarks] = useState(null);
   const [officialLandmarksError, setOfficialLandmarksError] = useState(null);
 
   useEffect(() => {
-    if (!isDraftMode || triggerType !== TRIGGER_TYPES.REACH_LANDMARK || officialLandmarks) {
+    if (isDraftMode || triggerType !== TRIGGER_TYPES.REACH_LANDMARK || officialLandmarks) {
       return undefined;
     }
     let cancelled = false;
@@ -162,10 +234,21 @@ export function CreateAchievementScreen() {
     ? draftLandmarks.find((landmark) => landmark.id === paramLandmarkId)
     : null;
 
-  const isDirty =
-    Boolean(name.trim() || description.trim() || expReward.trim()) ||
-    Boolean(triggerType || triggerAmount.trim() || imageAsset) ||
-    landmarkId !== initialLandmarkId;
+  const isDirty = isEditMode && initialRef.current
+    ? (
+      name !== initialRef.current.name ||
+      description !== initialRef.current.description ||
+      expReward !== initialRef.current.expReward ||
+      triggerType !== initialRef.current.triggerType ||
+      triggerAmount !== initialRef.current.triggerAmount ||
+      (landmarkId || '') !== (initialRef.current.landmarkId || '') ||
+      (imageAsset?.uri || '') !== (initialRef.current.imageKey || '')
+    )
+    : (
+      Boolean(name.trim() || description.trim() || expReward.trim()) ||
+      Boolean(triggerType || triggerAmount.trim() || imageAsset) ||
+      landmarkId !== initialLandmarkId
+    );
 
   const prompt = useMemo(() => achievementAiPrompt(name), [name]);
 
@@ -294,41 +377,79 @@ export function CreateAchievementScreen() {
     setSubmitError(null);
 
     try {
-      if (isDraftMode) {
+      const isReach = triggerType === TRIGGER_TYPES.REACH_LANDMARK;
+      const resolvedLandmarkId = isReach ? landmarkId : null;
+
+      if (paramDraftAchievementId) {
+        updateDraftAchievement(paramDraftAchievementId, {
+          name: validName,
+          description: validDescription,
+          expReward: validExp,
+          triggerType,
+          triggerAmount: amount,
+          landmarkId: resolvedLandmarkId,
+          image: imageAsset
+            ? (imageAsset.base64
+              ? { kind: 'local', asset: imageAsset, uri: imageAsset.uri }
+              : (imageAsset.existing
+                ? { kind: 'remote', path: existingImagePath, url: imageAsset.uri || null }
+                : null))
+            : null,
+        });
+      } else if (isDraftMode) {
         addDraftAchievement({
           name: validName,
           description: validDescription,
           expReward: validExp,
           triggerType,
           triggerAmount: amount,
-          landmarkId:
-            triggerType === TRIGGER_TYPES.REACH_LANDMARK ? landmarkId : null,
+          landmarkId: resolvedLandmarkId,
           image: imageAsset
             ? { kind: 'local', asset: imageAsset, uri: imageAsset.uri }
             : null,
         });
       } else {
-        let imagePath = null;
-        if (imageAsset) {
+        let imagePath = existingImagePath ?? null;
+        if (imageAsset?.base64) {
           const uploaded = await uploadAchievementArtwork(
             imageAsset,
-            `standalone-${user?.id ?? 'admin'}-${Date.now()}`,
+            `standalone-${user?.id ?? 'admin'}-${paramAchievementId || Date.now()}`,
           );
           imagePath = uploaded.path;
+        } else if (!imageAsset) {
+          imagePath = null;
         }
-        await createCatalogAchievement({
-          name: validName,
-          description: validDescription,
-          imagePath,
-          expReward: validExp,
-          triggerType,
-          triggerAmount: amount,
-          landmarkId:
-            triggerType === TRIGGER_TYPES.REACH_LANDMARK ? landmarkId : null,
-        });
+
+        if (paramAchievementId) {
+          await updateCatalogAchievement(paramAchievementId, {
+            name: validName,
+            description: validDescription,
+            imagePath,
+            expReward: validExp,
+            triggerType,
+            triggerAmount: amount,
+            landmarkId: resolvedLandmarkId,
+          });
+        } else {
+          await createCatalogAchievement({
+            name: validName,
+            description: validDescription,
+            imagePath,
+            expReward: validExp,
+            triggerType,
+            triggerAmount: amount,
+            landmarkId: resolvedLandmarkId,
+          });
+        }
       }
       setSaveState('success');
-      toast.success(isDraftMode ? 'Achievement added to route' : 'Achievement saved');
+      toast.success(
+        paramDraftAchievementId
+          ? 'Draft achievement updated'
+          : isEditMode
+            ? 'Achievement updated'
+            : (isDraftMode ? 'Achievement added to route' : 'Achievement saved')
+      );
       setTimeout(() => goBack(), 650);
     } catch (error) {
       setSubmitError(error.message);
@@ -338,7 +459,7 @@ export function CreateAchievementScreen() {
     }
   };
 
-  if (isDraftMode && !draft.geometry) {
+  if (isDraftMode && !draft.geometry && !paramDraftAchievementId) {
     return (
       <AdminOnlyGate>
         <Screen
@@ -360,6 +481,42 @@ export function CreateAchievementScreen() {
                 icon="arrow-back"
                 onPress={goBack}
               />
+            </Card>
+          </View>
+        </Screen>
+      </AdminOnlyGate>
+    );
+  }
+
+  if (isEditMode && loadingExisting) {
+    return (
+      <AdminOnlyGate>
+        <Screen
+          contentContainerStyle={styles.screen}
+          header={<AppHeader onBack={goBack} />}
+        >
+          <View style={styles.section}>
+            <LoadingState message="Loading achievement…" />
+          </View>
+        </Screen>
+      </AdminOnlyGate>
+    );
+  }
+
+  if (isEditMode && !loadingExisting && !initialRef.current) {
+    return (
+      <AdminOnlyGate>
+        <Screen
+          contentContainerStyle={styles.screen}
+          header={<AppHeader onBack={goBack} />}
+        >
+          <View style={styles.section}>
+            <Card style={styles.cardBlock}>
+              <Text style={textStyles.subheading}>Achievement not found</Text>
+              <Text style={textStyles.bodyMuted}>
+                {submitError || 'This achievement could not be loaded.'}
+              </Text>
+              <Button variant="secondary" label="Go back" icon="arrow-back" onPress={goBack} />
             </Card>
           </View>
         </Screen>
@@ -733,11 +890,11 @@ export function CreateAchievementScreen() {
               color={colors.primary}
               state={saveState}
               loadingText="Saving…"
-              successText="Achievement saved"
+              successText={isEditMode ? 'Changes published' : 'Achievement saved'}
               errorText="Try again"
               onPress={handleSave}
             >
-              Create Achievement
+              {isEditMode ? 'Publish changes' : 'Create Achievement'}
             </StatefulButton>
           </KitProvider>
           {submitError && saveState === 'error' ? (
@@ -815,9 +972,6 @@ const createStyles = ({ colors }, responsive) =>
       width: responsive.isTabletUp ? 172 : 148,
       height: responsive.isTabletUp ? 172 : 148,
       borderRadius: radii.lg,
-      backgroundColor: colors.surfaceInset,
-      borderWidth: 1,
-      borderColor: colors.border,
     },
     artworkPlaceholder: {
       alignItems: 'center',

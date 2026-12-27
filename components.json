@@ -43,6 +43,14 @@
     "toast": {
       "version": "0.8.1",
       "kitVersion": 6
+    },
+    "tabs": {
+      "version": "0.8.1",
+      "kitVersion": 6
+    },
+    "dialog": {
+      "version": "0.8.1",
+      "kitVersion": 6
     }
   },
   "files": {
@@ -54,6 +62,8 @@
     "src/components/ui/switch.tsx": "88611ae4d875f75d60d8d7decb18bff8d14f14f99f6f8441d131d5be09cb4480",
     "src/components/ui/floating-input.tsx": "f69ca11c65bdefa09f2e5ecb8bbdf12551da41a42d093f898ee053f6c9b4bec3",
     "src/lib/kit.tsx": "39c42ff0b7039fe9aba81f9bf230df81f26a9ec2eb2287337625adc71561a334",
-    "src/components/ui/toast.tsx": "77aebe9edf618e3712003d131be227d200ae179e7dade93a5b0e20658e4f1300"
+    "src/components/ui/toast.tsx": "77aebe9edf618e3712003d131be227d200ae179e7dade93a5b0e20658e4f1300",
+    "src/components/ui/tabs.tsx": "0dd8cd6a5bd22c93031c31e0b3be6728c08af3b8c495d2e16d1ca9e5a9f3531f",
+    "src/components/ui/dialog.tsx": "733ec4e4238c5f414da44d5d3ba66e769b95fa4f815f8bcdbe5f076af242dbaf"
   }
 }

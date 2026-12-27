@@ -157,3 +157,50 @@ export async function createCatalogAchievement({
   }
   return mapAchievementRow(data);
 }
+
+/** Fetch a single catalog achievement by id. */
+export async function fetchAchievementById(id) {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('achievements')
+    .select(ACHIEVEMENT_SELECT)
+    .eq('id', id)
+    .single();
+
+  if (error) {
+    throw friendlyError(error, 'Could not load the achievement.');
+  }
+  return mapAchievementRow(data);
+}
+
+/** Update an existing catalog achievement. */
+export async function updateCatalogAchievement(id, {
+  name,
+  description,
+  imagePath,
+  expReward,
+  triggerType,
+  triggerAmount,
+  landmarkId,
+}) {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('achievements')
+    .update({
+      name,
+      description,
+      image_path: imagePath ?? null,
+      exp_reward: expReward,
+      trigger_type: triggerType,
+      trigger_amount: triggerAmount ?? null,
+      landmark_id: landmarkId ?? null,
+    })
+    .eq('id', id)
+    .select(ACHIEVEMENT_SELECT)
+    .single();
+
+  if (error) {
+    throw friendlyError(error, 'Could not update the achievement.');
+  }
+  return mapAchievementRow(data);
+}

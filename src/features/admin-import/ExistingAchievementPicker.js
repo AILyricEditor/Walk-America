@@ -16,6 +16,56 @@ import { triggerSummary } from './achievementValidation';
  * associates it with the current route (and optionally landmark) without
  * creating a duplicate definition.
  */
+function PickerAchievementRow({ achievement, onSelect }) {
+  const { theme } = useTheme();
+  const { colors, textStyles } = theme;
+  const styles = useResponsiveThemedStyles(createStyles);
+  const [thumbSize, setThumbSize] = useState(52);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Use ${achievement.name}`}
+      onPress={() => onSelect(achievement)}
+      style={({ pressed }) => [
+        styles.row,
+        pressed && styles.rowPressed,
+      ]}
+    >
+      {achievement.imageUrl ? (
+        <Image
+          source={{ uri: achievement.imageUrl }}
+          style={[styles.thumb, { width: thumbSize, height: thumbSize }]}
+          resizeMode="cover"
+        />
+      ) : (
+        <View style={[styles.thumb, styles.thumbPlaceholder, { width: thumbSize, height: thumbSize }]}>
+          <Ionicons name="trophy-outline" size={20} color={colors.primary} />
+        </View>
+      )}
+      <View
+        style={styles.rowText}
+        onLayout={(e) => {
+          const h = Math.round(e.nativeEvent.layout.height);
+          if (h > 0 && h !== thumbSize) setThumbSize(h);
+        }}
+      >
+        <Text style={textStyles.body} numberOfLines={1}>
+          {achievement.name}
+        </Text>
+        <Text style={textStyles.caption} numberOfLines={1}>
+          {triggerSummary(achievement, achievement.landmarkName)}
+        </Text>
+      </View>
+      <View style={styles.expChip}>
+        <Ionicons name="flash" size={10} color={colors.success || '#22C55E'} />
+        <Text style={styles.expChipLabel}>{achievement.expReward ?? 0}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+    </Pressable>
+  );
+}
+
 export function ExistingAchievementPicker({ open, onClose, onSelect, onCreate }) {
   const { theme } = useTheme();
   const { textStyles, colors } = theme;
@@ -86,41 +136,11 @@ export function ExistingAchievementPicker({ open, onClose, onSelect, onCreate })
           </Card>
         ) : (
           items.map((achievement) => (
-            <Pressable
+            <PickerAchievementRow
               key={achievement.id}
-              accessibilityRole="button"
-              accessibilityLabel={`Use ${achievement.name}`}
-              onPress={() => onSelect(achievement)}
-              style={({ pressed }) => [
-                styles.row,
-                pressed && styles.rowPressed,
-              ]}
-            >
-              {achievement.imageUrl ? (
-                <Image
-                  source={{ uri: achievement.imageUrl }}
-                  style={styles.thumb}
-                  resizeMode="cover"
-                />
-              ) : (
-                <View style={[styles.thumb, styles.thumbPlaceholder]}>
-                  <Ionicons name="trophy-outline" size={20} color={colors.primary} />
-                </View>
-              )}
-              <View style={styles.rowText}>
-                <Text style={textStyles.body} numberOfLines={1}>
-                  {achievement.name}
-                </Text>
-                <Text style={textStyles.caption} numberOfLines={1}>
-                  {triggerSummary(achievement, achievement.landmarkName)}
-                </Text>
-              </View>
-              <View style={styles.expChip}>
-                <Ionicons name="flash" size={12} color={colors.primary} />
-                <Text style={styles.expChipLabel}>{achievement.expReward} EXP</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-            </Pressable>
+              achievement={achievement}
+              onSelect={onSelect}
+            />
           ))
         )}
         {onCreate ? (
@@ -177,25 +197,21 @@ const createStyles = ({ colors }, responsive) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 3,
-      paddingHorizontal: spacing.xs,
-      paddingVertical: 3,
-      borderRadius: radii.sm,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: radii.pill,
       backgroundColor: colors.surfaceInset,
       borderWidth: 1,
       borderColor: colors.border,
     },
     expChipLabel: {
-      fontSize: fontSizes.xs,
+      fontSize: 10,
       fontWeight: fontWeights.semibold,
-      color: colors.primary,
+      color: colors.success || '#22C55E',
     },
     thumb: {
-      width: 48,
-      height: 48,
       borderRadius: radii.md,
-      backgroundColor: colors.surfaceInset,
-      borderWidth: 1,
-      borderColor: colors.border,
+      overflow: 'hidden',
     },
     thumbPlaceholder: {
       alignItems: 'center',

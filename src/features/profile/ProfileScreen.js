@@ -652,12 +652,7 @@ export function ProfileScreen() {
               icon="trophy-outline"
               title="Create Achievement"
               detail="Add a reusable achievement to the catalog"
-              onPress={() =>
-                router.push({
-                  pathname: '/create-achievement',
-                  params: { source: 'standalone' },
-                })
-              }
+              onPress={() => router.push('/achievements')}
             />
           </MenuGroup>
         </Reveal>

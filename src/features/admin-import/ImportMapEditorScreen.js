@@ -31,6 +31,58 @@ const FINISH_MARKER_ID = '__draft_finish';
  * draggable pins reposition landmarks (also snapped), and every edit goes
  * straight into the shared draft — so going back loses nothing.
  */
+function AchievementRow({ achievement, landmarkName, onRemove }) {
+  const { theme } = useTheme();
+  const { textStyles, colors } = theme;
+  const styles = useResponsiveThemedStyles(createStyles);
+  const imageUri = achievement.image?.uri ?? achievement.image?.url ?? null;
+  const [thumbSize, setThumbSize] = useState(52);
+
+  return (
+    <View style={styles.achievementRow}>
+      {imageUri ? (
+        <Image
+          source={{ uri: imageUri }}
+          style={[styles.achievementThumb, { width: thumbSize, height: thumbSize }]}
+          resizeMode="cover"
+        />
+      ) : (
+        <View style={[styles.achievementThumb, styles.achievementThumbPlaceholder, { width: thumbSize, height: thumbSize }]}>
+          <Ionicons name="trophy-outline" size={16} color={colors.primary} />
+        </View>
+      )}
+      <View
+        style={styles.achievementRowText}
+        onLayout={(e) => {
+          const h = Math.round(e.nativeEvent.layout.height);
+          if (h > 0 && h !== thumbSize) setThumbSize(h);
+        }}
+      >
+        <Text style={textStyles.body} numberOfLines={1}>
+          {achievement.name}
+        </Text>
+        <Text style={textStyles.caption} numberOfLines={1}>
+          {triggerSummary(achievement, landmarkName)}
+        </Text>
+      </View>
+      <View style={styles.achievementActions}>
+        <View style={styles.expChip}>
+          <Ionicons name="flash" size={10} color={colors.success || '#22C55E'} />
+          <Text style={styles.expChipLabel}>{achievement.expReward ?? 0}</Text>
+        </View>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="close"
+          accessibilityLabel="Remove achievement"
+          iconColor={colors.error}
+          onPress={() => onRemove(achievement.id)}
+        />
+      </View>
+    </View>
+  );
+}
+
 export function ImportMapEditorScreen() {
   const goBack = useSectionBack();
   const router = useRouter();
@@ -297,39 +349,11 @@ export function ImportMapEditorScreen() {
                     .map((achievement, index) => (
                       <View key={achievement.id}>
                         {index > 0 ? <View style={styles.rowDivider} /> : null}
-                        <View style={styles.achievementRow}>
-                          {achievement.image?.uri || achievement.image?.url ? (
-                            <Image
-                              source={{ uri: achievement.image.uri ?? achievement.image.url }}
-                              style={styles.achievementThumb}
-                              resizeMode="cover"
-                            />
-                          ) : (
-                            <View style={[styles.achievementThumb, styles.achievementThumbPlaceholder]}>
-                              <Ionicons name="trophy-outline" size={16} color={colors.primary} />
-                            </View>
-                          )}
-                          <View style={styles.achievementRowText}>
-                            <Text style={textStyles.body} numberOfLines={1}>
-                              {achievement.name}
-                            </Text>
-                            <Text style={textStyles.caption} numberOfLines={1}>
-                              {triggerSummary(achievement, selectedLandmark.name)}
-                            </Text>
-                          </View>
-                          <View style={styles.expChip}>
-                            <Ionicons name="flash" size={12} color={colors.primary} />
-                            <Text style={styles.expChipLabel}>{achievement.expReward} EXP</Text>
-                          </View>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            icon="close"
-                            accessibilityLabel="Remove achievement"
-                            iconColor={colors.error}
-                            onPress={() => removeDraftAchievement(achievement.id)}
-                          />
-                        </View>
+                        <AchievementRow
+                          achievement={achievement}
+                          landmarkName={selectedLandmark.name}
+                          onRemove={removeDraftAchievement}
+                        />
                       </View>
                     ))}
                 </View>
@@ -522,38 +546,39 @@ const createStyles = ({ colors }, responsive) =>
       alignItems: 'center',
       gap: spacing.sm,
     },
+    achievementActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 2,
+    },
     achievementRowText: {
       flex: 1,
       minWidth: 0,
       gap: 2,
     },
     achievementThumb: {
-      width: 36,
-      height: 36,
       borderRadius: radii.sm,
-      backgroundColor: colors.surfaceInset,
+      overflow: 'hidden',
     },
     achievementThumbPlaceholder: {
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: colors.border,
     },
     expChip: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 3,
-      paddingHorizontal: spacing.xs,
-      paddingVertical: 3,
-      borderRadius: radii.sm,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: radii.pill,
       backgroundColor: colors.surfaceInset,
       borderWidth: 1,
       borderColor: colors.border,
     },
     expChipLabel: {
-      fontSize: fontSizes.xs,
+      fontSize: 10,
       fontWeight: fontWeights.semibold,
-      color: colors.primary,
+      color: colors.success || '#22C55E',
     },
     chipRow: {
       flexDirection: 'row',

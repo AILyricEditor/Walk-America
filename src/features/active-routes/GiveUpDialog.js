@@ -1,23 +1,8 @@
-import { useEffect, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+﻿import { useEffect, useRef, useState } from 'react';
 
 import { FloatingInput } from '@/components/ui/floating-input';
 
-import { Button } from '../../components';
-import { StatefulButton } from '../../components/ui/stateful-button';
-import {
-  useResponsiveThemedStyles,
-  useTheme,
-} from '../../providers/ThemeProvider';
-import { spacing } from '../../theme';
+import { AppDialog } from '../../components';
 
 const CONFIRMATION = 'GIVE UP';
 
@@ -29,125 +14,62 @@ export function GiveUpDialog({
   onCancel,
   onConfirm,
 }) {
-  const { theme } = useTheme();
-  const { textStyles } = theme;
-  const styles = useResponsiveThemedStyles(createStyles);
   const [confirmation, setConfirmation] = useState('');
+  const confirmedRef = useRef(false);
 
   useEffect(() => {
     if (visible) {
       setConfirmation('');
+      confirmedRef.current = false;
     }
   }, [visible, journey?.id]);
 
   const matches = confirmation === CONFIRMATION;
-  const cancel = isPending ? undefined : onCancel;
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={cancel ?? (() => {})}
+    <AppDialog
+      open={visible}
+      onOpenChange={(next) => {
+        if (!next && !isPending && !confirmedRef.current) onCancel?.();
+      }}
+      variant="destructive"
+      title="Give up this route?"
+      description={
+        journey
+          ? `“${journey.name}” will move to Finished Routes as Given Up. The saved route stays in Saved Routes.`
+          : 'This journey will move to Finished Routes as Given Up. The saved route stays in Saved Routes.'
+      }
+      error={error ?? undefined}
+      dismissible={!isPending}
+      loading={isPending}
+      actions={[
+        {
+          label: 'Cancel',
+          role: 'cancel',
+          disabled: isPending,
+        },
+        {
+          label: 'Give Up',
+          role: 'destructive',
+          disabled: !matches || isPending,
+          onPress: () => {
+            if (!matches || isPending) return false;
+            confirmedRef.current = true;
+            onConfirm();
+          },
+        },
+      ]}
     >
-      <KeyboardAvoidingView
-        behavior="padding"
-        style={styles.overlay}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close dialog"
-          onPress={cancel}
-          style={StyleSheet.absoluteFill}
-        />
-        <View style={styles.dialog}>
-          <ScrollView
-            contentContainerStyle={styles.dialogContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-          <Text style={textStyles.subheading}>Give up this route?</Text>
-          <Text style={textStyles.bodyMuted}>
-            {journey
-              ? `“${journey.name}” will move to Finished Routes as Given Up. The saved route stays in Saved Routes.`
-              : 'This journey will move to Finished Routes as Given Up. The saved route stays in Saved Routes.'}
-          </Text>
-
-          <FloatingInput
-            label="Type GIVE UP to confirm"
-            helper="The confirmation must match exactly."
-            value={confirmation}
-            onChangeText={setConfirmation}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={CONFIRMATION.length}
-            editable={!isPending}
-          />
-
-          {error ? (
-            <Text style={[textStyles.caption, styles.errorText]}>{error}</Text>
-          ) : null}
-
-          <View style={styles.actions}>
-            <Button
-              variant="secondary"
-              size="sm"
-              label="Cancel"
-              disabled={isPending}
-              onPress={onCancel}
-            />
-            <StatefulButton
-              size="sm"
-              color={theme.colors.error}
-              loadingText="Giving up…"
-              state={isPending ? 'loading' : 'idle'}
-              disabled={!matches || isPending}
-              onPress={() => {
-                if (matches) {
-                  onConfirm();
-                }
-              }}
-            >
-              Give Up
-            </StatefulButton>
-          </View>
-          </ScrollView>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      <FloatingInput
+        label="Type GIVE UP to confirm"
+        helper="The confirmation must match exactly."
+        value={confirmation}
+        onChangeText={setConfirmation}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        maxLength={CONFIRMATION.length}
+        editable={!isPending}
+      />
+    </AppDialog>
   );
 }
-
-const createStyles = ({ colors }, responsive) =>
-  StyleSheet.create({
-    overlay: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: responsive.gutter,
-      backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    },
-    dialog: {
-      width: '100%',
-      maxWidth: responsive.dialogWidth,
-      maxHeight: '100%',
-      borderRadius: 16,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
-      overflow: 'hidden',
-    },
-    dialogContent: {
-      gap: responsive.cardGap,
-      padding: responsive.cardPadding,
-    },
-    errorText: {
-      color: colors.error,
-    },
-    actions: {
-      flexDirection: 'row',
-      justifyContent: 'flex-end',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-  });

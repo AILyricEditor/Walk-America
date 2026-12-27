@@ -1,0 +1,323 @@
+﻿import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { AppHeader, Button, Card, LoadingState, Screen } from '../../components';
+import { ErrorText } from '../../components/ErrorText';
+import { Tabs } from '../../components/ui/tabs';
+import { useSectionBack } from '../../hooks/useSectionBack';
+import { useResponsiveThemedStyles, useTheme } from '../../providers/ThemeProvider';
+import { fontWeights, radii, spacing } from '../../theme';
+import { AdminOnlyGate } from './AdminOnlyGate';
+import { useAdminRouteDraft } from './AdminRouteDraftContext';
+import { fetchAchievements } from './achievementsApi';
+import { TRIGGER_TYPES } from './achievementValidation';
+
+const TRIGGER_LABELS = {
+  [TRIGGER_TYPES.REACH_LANDMARK]: 'Reach a landmark',
+  [TRIGGER_TYPES.STEPS_REACHED]: 'Steps reached',
+  [TRIGGER_TYPES.MILEAGE_REACHED]: 'Mileage reached',
+  [TRIGGER_TYPES.ACHIEVEMENTS_EARNED]: 'Achievements earned',
+  [TRIGGER_TYPES.GOAL_MET]: 'Goal met',
+};
+
+function triggerSummary(item) {
+  const label = TRIGGER_LABELS[item.triggerType] || 'Trigger';
+  if (item.triggerType === TRIGGER_TYPES.REACH_LANDMARK) {
+    return item.landmarkName ? `Reach "${item.landmarkName}"` : label;
+  }
+  if (item.triggerAmount == null || item.triggerAmount === '') return label;
+  return `${label}: ${item.triggerAmount}`;
+}
+
+function AchievementListItem({ item, draft, onPress }) {
+  const { theme } = useTheme();
+  const { colors, textStyles } = theme;
+  const styles = useResponsiveThemedStyles(createStyles);
+  const imageUri = draft ? item.image?.uri : item.imageUrl;
+  const [thumbSize, setThumbSize] = useState(52);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${item.name || 'achievement'}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      <View style={[styles.thumb, { width: thumbSize, height: thumbSize }]}>
+        {imageUri ? (
+          <Image source={{ uri: imageUri }} style={styles.thumbImage} resizeMode="cover" />
+        ) : (
+          <View style={styles.thumbPlaceholder}>
+            <Ionicons name="trophy-outline" size={22} color={colors.primary} />
+          </View>
+        )}
+      </View>
+      <View
+        style={styles.rowBody}
+        onLayout={(e) => {
+          const h = Math.round(e.nativeEvent.layout.height);
+          if (h > 0 && h !== thumbSize) setThumbSize(h);
+        }}
+      >
+        <Text style={[textStyles.subheading, styles.rowTitle]} numberOfLines={1}>
+          {item.name || 'Untitled achievement'}
+        </Text>
+        <Text style={[textStyles.caption, { color: colors.textMuted }]} numberOfLines={1}>
+          {triggerSummary(item)}
+        </Text>
+      </View>
+      <View style={styles.expPill}>
+        <Ionicons name="flash" size={10} color={colors.success || '#22C55E'} />
+        <Text style={styles.expPillText}>{item.expReward ?? 0}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+    </Pressable>
+  );
+}
+
+function AchievementList({ items, draft, emptyTitle, emptyBody, onItemPress }) {
+  const { theme } = useTheme();
+  const { textStyles } = theme;
+  const styles = useResponsiveThemedStyles(createStyles);
+
+  if (!items.length) {
+    return (
+      <View style={styles.emptyState}>
+        <Ionicons name="trophy-outline" size={28} color={theme.colors.textMuted} />
+        <Text style={[textStyles.subheading, { textAlign: 'center' }]}>{emptyTitle}</Text>
+        <Text style={[textStyles.caption, { textAlign: 'center' }]}>{emptyBody}</Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView
+      style={styles.listScroll}
+      contentContainerStyle={styles.list}
+      showsVerticalScrollIndicator={false}
+      nestedScrollEnabled
+    >
+      {items.map((item, index) => (
+        <View key={item.id || `item-${index}`}>
+          {index > 0 ? <View style={styles.divider} /> : null}
+          <AchievementListItem item={item} draft={draft} onPress={() => onItemPress?.(item)} />
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+export function AchievementsScreen() {
+  const router = useRouter();
+  const goBack = useSectionBack();
+  const { theme } = useTheme();
+  const { textStyles } = theme;
+  const styles = useResponsiveThemedStyles(createStyles);
+  const { draft } = useAdminRouteDraft();
+
+  const [published, setPublished] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const items = await fetchAchievements('');
+      setPublished(items);
+    } catch (e) {
+      setError(e?.message || 'Could not load achievements.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const drafts = draft?.achievements ?? [];
+
+  const tabs = useMemo(
+    () => [
+      {
+        value: 'published',
+        label: 'Published',
+        badge: published.length,
+        content: loading ? (
+          <LoadingState message="Loading achievements…" />
+        ) : error ? (
+          <View style={styles.tabContent}>
+            <ErrorText message={error} />
+            <Button size="sm" variant="secondary" label="Try again" onPress={load} />
+          </View>
+        ) : (
+          <View style={styles.tabContent}>
+            <AchievementList
+              items={published}
+              draft={false}
+              emptyTitle="No published achievements"
+              emptyBody="Create an achievement to add it to the catalog."
+              onItemPress={(item) =>
+                router.push({ pathname: '/create-achievement', params: { source: 'standalone', achievementId: item.id } })
+              }
+            />
+          </View>
+        ),
+      },
+      {
+        value: 'drafts',
+        label: 'Drafts',
+        badge: drafts.length,
+        content: (
+          <View style={styles.tabContent}>
+            <AchievementList
+              items={drafts}
+              draft
+              emptyTitle="No draft achievements"
+              emptyBody="Achievements you add to a route import draft will appear here until the route is published."
+              onItemPress={(item) =>
+                router.push({ pathname: '/create-achievement', params: { source: 'draft', draftAchievementId: item.id } })
+              }
+            />
+          </View>
+        ),
+      },
+    ],
+    [published.length, drafts, loading, error, load]
+  );
+
+  return (
+    <AdminOnlyGate>
+      <Screen
+        contentContainerStyle={styles.screen}
+        header={<AppHeader onBack={goBack} />}
+      >
+        <View style={styles.headerBlock}>
+          <Text style={textStyles.title}>Achievements</Text>
+          <Text style={textStyles.bodyMuted}>
+            Manage reusable achievements and review drafts.
+          </Text>
+        </View>
+
+        <Card style={styles.card}>
+          <Tabs items={tabs} defaultValue="published" />
+        </Card>
+
+        <View style={styles.footer}>
+          <Button
+            label="Create achievement"
+            icon="add"
+            onPress={() =>
+              router.push({
+                pathname: '/create-achievement',
+                params: { source: 'standalone' },
+              })
+            }
+          />
+        </View>
+      </Screen>
+    </AdminOnlyGate>
+  );
+}
+
+const createStyles = ({ colors }) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      width: '100%',
+      maxWidth: 720,
+      alignSelf: 'center',
+      paddingBottom: spacing.lg,
+      gap: spacing.lg,
+    },
+    headerBlock: {
+      gap: 2,
+      marginTop: 0,
+    },
+    card: {
+      gap: spacing.md,
+    },
+    tabContent: {
+      paddingTop: spacing.md,
+      gap: spacing.md,
+      maxHeight: 420,
+    },
+    listScroll: {
+      flexGrow: 0,
+    },
+    list: {
+      gap: 0,
+      paddingBottom: spacing.xs,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      paddingVertical: spacing.xs,
+    },
+    thumb: {
+      borderRadius: radii.md,
+      overflow: 'hidden',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    thumbImage: {
+      width: '100%',
+      height: '100%',
+    },
+    thumbPlaceholder: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    rowBody: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
+    rowTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    rowTitle: {
+      flex: 1,
+      minWidth: 0,
+    },
+    expPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: radii.pill,
+      backgroundColor: colors.surfaceInset,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    expPillText: {
+      fontSize: 10,
+      fontWeight: fontWeights.semibold,
+      color: colors.success || '#22C55E',
+    },
+    divider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.divider,
+      marginVertical: spacing.sm,
+    },
+    emptyState: {
+      alignItems: 'center',
+      gap: spacing.xs,
+      paddingVertical: spacing.lg,
+    },
+    footer: {
+      gap: spacing.md,
+      marginTop: 'auto',
+    },
+    pressed: {
+      opacity: 0.84,
+    },
+  });

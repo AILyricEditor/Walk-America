@@ -14,7 +14,7 @@ import { HeaderNavPill } from './HeaderNavPill';
  * the left, optional actions, and the signed-in user's avatar on the right.
  * `showAvatar` lets screens that already present the profile hide it.
  */
-function AppHeaderInner({ onBack, beforeBack, actions, style, showAvatar = true, showMenu = true }, ref) {
+export const AppHeader = forwardRef(function AppHeader({ onBack, beforeBack, actions, style, showAvatar = true, showMenu = true }, ref) {
   const router = useRouter();
   const { user, profile } = useAuth();
   const responsive = useResponsive();
@@ -55,9 +55,7 @@ function AppHeaderInner({ onBack, beforeBack, actions, style, showAvatar = true,
       </View>
     </View>
   );
-}
-
-export const AppHeader = forwardRef(AppHeaderInner);
+});
 
 const createStyles = (_, responsive) =>
   StyleSheet.create({
@@ -90,4 +88,3 @@ const createStyles = (_, responsive) =>
       opacity: 0.8,
     },
   });
-

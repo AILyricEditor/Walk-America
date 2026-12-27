@@ -124,17 +124,28 @@ function AchievementRow({ achievement, landmarkName, onRemove, disabled }) {
   const { textStyles, colors } = theme;
   const styles = useResponsiveThemedStyles(createStyles);
   const imageUri = achievement.image?.uri ?? achievement.image?.url ?? null;
+  const [thumbSize, setThumbSize] = useState(52);
 
   return (
     <View style={styles.achievementRow}>
       {imageUri ? (
-        <Image source={{ uri: imageUri }} style={styles.achievementThumb} resizeMode="cover" />
+        <Image
+          source={{ uri: imageUri }}
+          style={[styles.achievementThumb, { width: thumbSize, height: thumbSize }]}
+          resizeMode="cover"
+        />
       ) : (
-        <View style={[styles.achievementThumb, styles.achievementThumbPlaceholder]}>
+        <View style={[styles.achievementThumb, styles.achievementThumbPlaceholder, { width: thumbSize, height: thumbSize }]}>
           <Ionicons name="trophy-outline" size={18} color={colors.primary} />
         </View>
       )}
-      <View style={styles.achievementRowText}>
+      <View
+        style={styles.achievementRowText}
+        onLayout={(e) => {
+          const h = Math.round(e.nativeEvent.layout.height);
+          if (h > 0 && h !== thumbSize) setThumbSize(h);
+        }}
+      >
         <Text style={textStyles.body} numberOfLines={1}>
           {achievement.name}
         </Text>
@@ -142,19 +153,21 @@ function AchievementRow({ achievement, landmarkName, onRemove, disabled }) {
           {triggerSummary(achievement, landmarkName)}
         </Text>
       </View>
-      <View style={styles.expChip}>
-        <Ionicons name="flash" size={12} color={colors.primary} />
-        <Text style={styles.expChipLabel}>{achievement.expReward} EXP</Text>
+      <View style={styles.achievementActions}>
+        <View style={styles.expChip}>
+          <Ionicons name="flash" size={10} color={colors.success || '#22C55E'} />
+          <Text style={styles.expChipLabel}>{achievement.expReward ?? 0}</Text>
+        </View>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="close"
+          accessibilityLabel="Remove achievement"
+          disabled={disabled}
+          iconColor={colors.error}
+          onPress={() => onRemove(achievement.id)}
+        />
       </View>
-      <Button
-        size="sm"
-        variant="ghost"
-        icon="close"
-        accessibilityLabel="Remove achievement"
-        disabled={disabled}
-        iconColor={colors.error}
-        onPress={() => onRemove(achievement.id)}
-      />
     </View>
   );
 }
@@ -1027,32 +1040,28 @@ const createStyles = ({ colors }, responsive) =>
       gap: 2,
     },
     achievementThumb: {
-      width: 40,
-      height: 40,
       borderRadius: radii.sm,
-      backgroundColor: colors.surfaceInset,
+      overflow: 'hidden',
     },
     achievementThumbPlaceholder: {
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: colors.border,
     },
     expChip: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 3,
-      paddingHorizontal: spacing.xs,
-      paddingVertical: 3,
-      borderRadius: radii.sm,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: radii.pill,
       backgroundColor: colors.surfaceInset,
       borderWidth: 1,
       borderColor: colors.border,
     },
     expChipLabel: {
-      fontSize: fontSizes.xs,
+      fontSize: 10,
       fontWeight: fontWeights.semibold,
-      color: colors.primary,
+      color: colors.success || '#22C55E',
     },
     errorRow: {
       flexDirection: 'row',

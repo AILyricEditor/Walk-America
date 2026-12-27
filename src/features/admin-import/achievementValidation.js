@@ -138,7 +138,7 @@ export function triggerSummary(achievement, landmarkName) {
   const amount = Number(achievement?.triggerAmount ?? achievement?.trigger_amount);
   switch (achievement?.triggerType ?? achievement?.trigger_type) {
     case TRIGGER_TYPES.REACH_LANDMARK:
-      return landmarkName ? `Reach ${landmarkName}` : 'Reach a landmark';
+      return landmarkName ? `Reach "${landmarkName}"` : 'Reach a landmark';
     case TRIGGER_TYPES.STEPS_REACHED:
       return amount ? `${amount.toLocaleString()} steps` : 'Steps reached';
     case TRIGGER_TYPES.MILEAGE_REACHED:
