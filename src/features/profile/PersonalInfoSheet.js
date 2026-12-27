@@ -12,6 +12,7 @@ import { fontSizes, fontWeights, spacing } from '../../theme';
 import { formatNumber } from '../analytics/stepHistory';
 import { HISTORY_STATUS } from '../analytics/useStepHistory';
 import { StepSourceBadge } from '../health/StepSourceBadge';
+import { openHealthConnectSettings } from '../health';
 import { useAuth } from '../../providers/AuthProvider';
 import { ProfileAvatar } from './ProfileAvatar';
 
@@ -187,7 +188,7 @@ export function PersonalInfoSheet({
             </Text>
           ) : null}
 
-          {canConnect ? (
+          {canConnect ? (<>
             <Button
               variant="secondary"
               size="sm"
@@ -196,6 +197,14 @@ export function PersonalInfoSheet({
               loading={history.connecting}
               onPress={history.requestPermission}
             />
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="settings-outline"
+              label="Open settings"
+              onPress={() => openHealthConnectSettings().catch(() => {})}
+            />
+          </>
           ) : null}
         </Section>
 

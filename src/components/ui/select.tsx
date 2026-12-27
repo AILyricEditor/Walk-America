@@ -120,6 +120,8 @@ export interface SelectProps<T extends string | number = string> {
   optionTextStyle?: StyleProp<TextStyle>;
   /** Tailwind classes on the root (NativeWind / Uniwind). */
   className?: string | undefined;
+  /** Shows an X close button in the sheet header (sheet presentation only). */
+  showClose?: boolean;
 
 }
 
@@ -291,6 +293,7 @@ function MenuSelect<T extends string | number = string>({
   menuStyle,
   optionStyle,
   optionTextStyle,
+  showClose = false,
 }: SelectProps<T>) {
   const { colors, radius, dark, font, shadow, labels } = useKit();
   const placeholder = placeholderProp ?? labels.selectPlaceholder;
@@ -787,7 +790,7 @@ function MenuSelect<T extends string | number = string>({
           accessible={false}
           importantForAccessibility="no"
           accessibilityElementsHidden
-          style={[styles.topLabel, ff, { fontSize: LABEL_ABOVE_FONT[size] }, labelStyle, { color: topLabelColor, opacity: disabled ? 0.5 : 1 }]}
+          style={[styles.topLabel, ff, { fontSize: LABEL_ABOVE_FONT[size] }, { color: topLabelColor, opacity: disabled ? 0.5 : 1 }, labelStyle]}
         >
           {label}
         </Animated.Text>
@@ -979,6 +982,18 @@ function MenuSelect<T extends string | number = string>({
             >
               <View {...pan} style={styles.sheetHeader}>
                 {!wide ? <View style={[styles.grabber, { backgroundColor: colors.border }]} /> : null}
+                {showClose ? (
+                  <Pressable
+                    onPress={close}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={labels.close}
+                    style={({ pressed }) => [styles.sheetClose, { backgroundColor: alpha(colors.foreground, pressed ? 0.14 : 0.08) }]}
+                  >
+                    <View style={[styles.closeBar, { backgroundColor: colors.mutedForeground, transform: [{ rotate: '45deg' }] }]} />
+                    <View style={[styles.closeBar, { backgroundColor: colors.mutedForeground, transform: [{ rotate: '-45deg' }] }]} />
+                  </Pressable>
+                ) : null}
                 <Text style={[styles.title, ff, { color: colors.foreground }]}>{title ?? label}</Text>
                 {multiple ? (
                   <View style={styles.subtitleRow}>
@@ -1503,7 +1518,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  sheetHeader: { alignItems: 'center', paddingTop: 10, paddingBottom: 12 },
+  sheetHeader: { alignItems: 'center', paddingTop: 10, paddingBottom: 12, paddingHorizontal: 20 },
+  sheetClose: {
+    position: 'absolute',
+    right: 16,
+    top: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeBar: {
+    position: 'absolute',
+    width: 14,
+    height: 2,
+    borderRadius: 1,
+  },
   grabber: { width: 40, height: 5, borderRadius: 3, marginBottom: 12 },
   title: { fontSize: 17, fontWeight: '400', letterSpacing: -0.2, marginTop: 4 },
   subtitleRow: { minHeight: 26, marginTop: 4, alignItems: 'center', justifyContent: 'center' },

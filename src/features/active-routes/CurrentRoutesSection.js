@@ -4,6 +4,7 @@ import { Button, Card, EmptyState, LoadingState } from '../../components';
 import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
 import { spacing } from '../../theme';
 import { WALKING_STATUS } from '../health/useWalkingStats';
+import { openHealthConnectSettings } from '../health';
 import { CurrentRouteCard } from './CurrentRouteCard';
 import { useRenameActiveRoute } from './useActiveRoutes';
 import { useAutoCompleteJourneys } from './useAutoCompleteJourneys';
@@ -81,6 +82,13 @@ export function CurrentRoutesSection({
             icon="link-outline"
             loading={progress.connecting}
             onPress={() => progress.requestPermission()}
+            style={styles.stateAction}
+          />
+          <Button
+            variant="secondary"
+            label="Open Health Connect settings"
+            icon="settings-outline"
+            onPress={() => openHealthConnectSettings().catch(() => {})}
             style={styles.stateAction}
           />
           {progress.connectError ? (

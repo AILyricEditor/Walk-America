@@ -427,7 +427,7 @@ export function ImportMapScreen() {
         header={<AppHeader onBack={goBack} />}
       >
         <Card style={styles.mainCard}>
-          <View style={styles.uploadSurface}>
+          <View style={[styles.uploadSurface, draft.geometry && styles.uploadSurfaceCompact]}>
             {draft.geometry ? (
               <View style={styles.fileSummary}>
                 <View style={styles.fileBadge}>
@@ -484,8 +484,6 @@ export function ImportMapScreen() {
               </Text>
             ))}
           </View>
-
-          <View style={styles.sectionDivider} />
 
           <Input
             label="Route name"
@@ -760,6 +758,10 @@ const createStyles = ({ colors }, responsive) =>
       borderColor: colors.border,
       borderStyle: 'dashed',
       backgroundColor: colors.surfaceInset,
+    },
+    uploadSurfaceCompact: {
+      minHeight: 0,
+      paddingVertical: spacing.md,
     },
     uploadEmpty: {
       alignItems: 'center',

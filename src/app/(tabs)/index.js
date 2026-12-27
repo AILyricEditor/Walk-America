@@ -16,6 +16,7 @@ import {
 } from '../../components';
 import { HISTORY_STATUS, useStepHistory } from '../../features/analytics/useStepHistory';
 import { WALKING_STATUS, useWalkingStats } from '../../features/health/useWalkingStats';
+import { openHealthConnectSettings } from '../../features/health';
 import {
   DAILY_STEP_GOAL,
   formatMiles,
@@ -179,6 +180,13 @@ export default function HomeScreen() {
               icon="link-outline"
               loading={stats.connecting}
               onPress={() => stats.requestPermission()}
+              style={styles.heroAction}
+            />
+            <Button
+              variant="secondary"
+              label="Open Health Connect settings"
+              icon="settings-outline"
+              onPress={() => openHealthConnectSettings().catch(() => {})}
               style={styles.heroAction}
             />
             {stats.connectError ? (

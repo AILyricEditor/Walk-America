@@ -9,6 +9,34 @@ import { Select } from '../../components/ui/select';
 import { ErrorText } from '../../components/ErrorText';
 import { StatefulButton } from '../../components/ui/stateful-button';
 import { KitProvider } from '../../lib/kit';
+import { darkColors, lightColors } from '../../theme';
+
+function kitColors(colors) {
+  return {
+    background: colors.background,
+    foreground: colors.text,
+    card: colors.surface,
+    cardForeground: colors.text,
+    popover: colors.surface,
+    muted: colors.surfaceInset,
+    mutedForeground: colors.textMuted,
+    border: colors.border,
+    input: colors.border,
+    primary: colors.primary,
+    primaryForeground: colors.onPrimary,
+    secondary: colors.surfaceInset,
+    secondaryForeground: colors.text,
+    accent: colors.primary,
+    accentForeground: colors.onPrimary,
+    success: colors.success,
+    warning: colors.warning,
+    danger: colors.error,
+    dangerForeground: colors.onPrimary,
+    ring: colors.primary,
+    overlay: 'rgba(0, 0, 0, 0.42)',
+  };
+}
+const KIT_COLORS = { light: kitColors(lightColors), dark: kitColors(darkColors) };
 import { useResponsiveThemedStyles, useTheme } from '../../providers/ThemeProvider';
 import { fontSizes, fontWeights, radii, spacing } from '../../theme';
 import { toast } from '../../components/ui/toast';
@@ -144,7 +172,7 @@ export function CreateAchievementSheet({ open, onClose, initialLandmarkId = null
       showsScrollIndicator={false}
       showClose
     >
-      <KitProvider scheme={theme.mode}>
+      <KitProvider scheme={theme.mode} radius={radii.md} colors={KIT_COLORS}>
         <View style={styles.content}>
         <View style={styles.artworkRow}>
           {imageAsset ? (
@@ -203,13 +231,9 @@ export function CreateAchievementSheet({ open, onClose, initialLandmarkId = null
             </View>
           </View>
           {aiOpen ? (
-            <View style={styles.aiBody}>
-              <View style={styles.promptBox}>
-                <Text selectable style={textStyles.body}>
-                  {prompt}
-                </Text>
-              </View>
-            </View>
+            <Text selectable style={[textStyles.body, styles.promptTextBlock]}>
+              {prompt}
+            </Text>
           ) : null}
         </View>
 
@@ -229,6 +253,8 @@ export function CreateAchievementSheet({ open, onClose, initialLandmarkId = null
               <Select
                 label="Landmark"
                 presentation="sheet"
+                showClose
+                labelStyle={textStyles.label}
                 floatingLabel={false}
                 surface={colors.surfaceInset}
                 accent={colors.primary} fieldStyle={{ backgroundColor: colors.surfaceInset, borderWidth: 1, borderColor: colors.border, height: 48 }}
@@ -295,6 +321,9 @@ const createStyles = ({ colors }) =>
       borderColor: colors.border,
     },
     aiBody: { gap: spacing.md },
+    promptTextBlock: {
+      color: colors.textMuted,
+    },
     promptBox: {
       padding: spacing.md,
       borderRadius: radii.md,

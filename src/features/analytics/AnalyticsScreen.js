@@ -21,6 +21,7 @@ import { useResponsive } from '../../responsive';
 import { fontSizes, fontWeights, radii, spacing } from '../../theme';
 import { DAILY_STEP_GOAL, stepsToMiles } from '../health/walkingStats';
 import { toLocalDateString } from '../health/validation';
+import { openHealthConnectSettings } from '../health';
 import { StepHeatmap } from './StepHeatmap';
 import { HISTORY_STATUS, useStepHistory } from './useStepHistory';
 import {
@@ -362,6 +363,13 @@ export function AnalyticsScreen() {
             icon="link-outline"
             loading={history.connecting}
             onPress={history.requestPermission}
+            style={styles.stateAction}
+          />
+          <Button
+            variant="secondary"
+            label="Open Health Connect settings"
+            icon="settings-outline"
+            onPress={() => openHealthConnectSettings().catch(() => {})}
             style={styles.stateAction}
           />
           {history.connectError ? (

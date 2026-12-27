@@ -11,7 +11,7 @@ import {
 import { useHealthSettings } from '../../providers/HealthSettingsProvider';
 import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
 import { fontSizes, fontWeights, spacing } from '../../theme';
-import { getPermissionStatus, isAvailable, requestStepsPermission } from './health';
+import { getPermissionStatus, isAvailable, openHealthConnectSettings, requestStepsPermission } from './health';
 import { useDailySteps } from './useDailySteps';
 import { toLocalDateString } from './validation';
 
@@ -166,12 +166,20 @@ export function HealthConnectCard({ style }) {
       ) : null}
 
       {availability.status === AVAILABILITY.UNAVAILABLE ? (
-        <View style={styles.messageRow}>
-          <Ionicons name="information-circle-outline" size={16} color={colors.textMuted} />
-          <Text style={[textStyles.bodyMuted, styles.messageText]}>
-            {availability.message}
-          </Text>
-        </View>
+        <>
+          <View style={styles.messageRow}>
+            <Ionicons name="information-circle-outline" size={16} color={colors.textMuted} />
+            <Text style={[textStyles.bodyMuted, styles.messageText]}>
+              {availability.message}
+            </Text>
+          </View>
+          <Button
+            variant="secondary"
+            label="Open settings"
+            icon="settings-outline"
+            onPress={() => openHealthConnectSettings().catch(() => {})}
+          />
+        </>
       ) : null}
 
       {simulateSteps ? (
@@ -224,6 +232,12 @@ export function HealthConnectCard({ style }) {
                 icon="link-outline"
                 loading={connecting}
                 onPress={handleConnect}
+              />
+              <Button
+                variant="secondary"
+                label="Open Health Connect settings"
+                icon="settings-outline"
+                onPress={() => openHealthConnectSettings().catch(() => {})}
               />
             </>
           ) : null}

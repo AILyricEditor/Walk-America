@@ -26,6 +26,34 @@ import { ErrorText } from '../../components/ErrorText';
 import { StatefulButton } from '../../components/ui/stateful-button';
 import { useSectionBack } from '../../hooks/useSectionBack';
 import { KitProvider } from '../../lib/kit';
+import { darkColors, lightColors } from '../../theme';
+
+function kitColors(colors) {
+  return {
+    background: colors.background,
+    foreground: colors.text,
+    card: colors.surface,
+    cardForeground: colors.text,
+    popover: colors.surface,
+    muted: colors.surfaceInset,
+    mutedForeground: colors.textMuted,
+    border: colors.border,
+    input: colors.border,
+    primary: colors.primary,
+    primaryForeground: colors.onPrimary,
+    secondary: colors.surfaceInset,
+    secondaryForeground: colors.text,
+    accent: colors.primary,
+    accentForeground: colors.onPrimary,
+    success: colors.success,
+    warning: colors.warning,
+    danger: colors.error,
+    dangerForeground: colors.onPrimary,
+    ring: colors.primary,
+    overlay: 'rgba(0, 0, 0, 0.42)',
+  };
+}
+const KIT_COLORS = { light: kitColors(lightColors), dark: kitColors(darkColors) };
 import { useAuth } from '../../providers/AuthProvider';
 import {
   useResponsiveThemedStyles,
@@ -139,6 +167,7 @@ export function CreateAchievementScreen() {
   );
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [triggerSheetCategory, setTriggerSheetCategory] = useState(null);
+  const [triggerSheetOpen, setTriggerSheetOpen] = useState(false);
   const categorySheetOpenIntentRef = useRef(false);
   const [categorySheetKey, setCategorySheetKey] = useState(0);
   const [triggerAmount, setTriggerAmount] = useState('');
@@ -586,7 +615,7 @@ export function CreateAchievementScreen() {
         contentContainerStyle={styles.screen}
         header={<AppHeader ref={headerRef} onBack={goBack} beforeBack={beforeBack} />}
       >
-        <KitProvider scheme={theme.mode}>
+        <KitProvider scheme={theme.mode} radius={radii.md} colors={KIT_COLORS}>
         <Card style={styles.mainCard}>
           <View style={styles.artworkRow}>
             {imageAsset ? (
@@ -675,17 +704,11 @@ export function CreateAchievementScreen() {
               </View>
             </View>
             {aiOpen ? (
-              <View style={styles.aiBody}>
-                <View style={styles.promptBox}>
-                  <Text selectable style={textStyles.body}>
-                    {prompt}
-                  </Text>
-                </View>
-              </View>
+              <Text selectable style={[textStyles.body, styles.promptTextBlock]}>
+                {prompt}
+              </Text>
             ) : null}
           </View>
-
-          <View style={styles.sectionDivider} />
 
           <Input
             label="Achievement name"
@@ -736,12 +759,22 @@ export function CreateAchievementScreen() {
               onPress={() => {
                 categorySheetOpenIntentRef.current = true;
                 setTriggerSheetCategory(null);
+                setTriggerSheetOpen(false);
                 setCategorySheetKey((k) => k + 1);
                 setCategorySheetOpen(true);
               }}
-              style={({ pressed }) => [
+              style={({ pressed, hovered }) => [
                 styles.triggerField,
-                { borderColor: errors.triggerType ? colors.error : (categorySheetOpen ? colors.primary : colors.border), backgroundColor: colors.surfaceInset },
+                {
+                  borderColor: errors.triggerType
+                    ? colors.error
+                    : categorySheetOpen
+                      ? colors.primary
+                      : hovered
+                        ? colors.textMuted
+                        : colors.border,
+                  backgroundColor: colors.surfaceInset,
+                },
                 pressed && styles.pressed,
               ]}
             >
@@ -791,6 +824,8 @@ export function CreateAchievementScreen() {
               <Select
                 label="Landmark"
                 presentation="sheet"
+                showClose
+                labelStyle={textStyles.label}
                 floatingLabel={false}
                 searchable
                 surface={colors.surfaceInset}
@@ -872,7 +907,7 @@ export function CreateAchievementScreen() {
           if (!categorySheetOpenIntentRef.current) return;
           categorySheetOpenIntentRef.current = false;
           setCategorySheetOpen(false);
-          setTriggerSheetCategory(null);
+          setTriggerSheetOpen(false);
         }}
         title="Choose trigger category"
         scrollable
@@ -885,7 +920,10 @@ export function CreateAchievementScreen() {
               key={cat.value}
               accessibilityRole="button"
               accessibilityLabel={cat.label}
-              onPress={() => setTriggerSheetCategory(cat.value)}
+              onPress={() => {
+                setTriggerSheetCategory(cat.value);
+                setTriggerSheetOpen(true);
+              }}
               style={({ pressed }) => [styles.pickerRow, pressed && styles.pressed]}
             >
               <View style={styles.pickerRowText}>
@@ -903,8 +941,8 @@ export function CreateAchievementScreen() {
       </AppBottomSheet>
 
       <AppBottomSheet
-        open={Boolean(categorySheetOpen && activePickerCategory)}
-        onClose={() => setTriggerSheetCategory(null)}
+        open={Boolean(categorySheetOpen && triggerSheetOpen)}
+        onClose={() => setTriggerSheetOpen(false)}
         title={activePickerCategoryLabel}
         scrollable
         showsScrollIndicator={false}
@@ -931,8 +969,8 @@ export function CreateAchievementScreen() {
                   }
                   setErrors((prev) => ({ ...prev, triggerType: undefined, triggerAmount: undefined, landmarkId: undefined }));
                   categorySheetOpenIntentRef.current = false;
+                  setTriggerSheetOpen(false);
                   setCategorySheetOpen(false);
-                  setTriggerSheetCategory(null);
                 }}
                 style={({ pressed }) => [styles.pickerRow, isActive && styles.pickerRowActive, pressed && styles.pressed]}
               >
@@ -1000,6 +1038,11 @@ const createStyles = ({ colors }, responsive) =>
     },
     aiBlock: {
       gap: spacing.sm,
+      padding: spacing.md,
+      borderRadius: radii.md,
+      backgroundColor: colors.surfaceInset,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
     artworkRow: {
       gap: spacing.md,
@@ -1275,6 +1318,9 @@ const createStyles = ({ colors }, responsive) =>
     aiBody: {
       gap: spacing.md,
     },
+    promptTextBlock: {
+      color: colors.textMuted,
+    },
     promptBox: {
       padding: spacing.md,
       borderRadius: radii.md,
@@ -1297,6 +1343,12 @@ const createStyles = ({ colors }, responsive) =>
       opacity: 0.85,
     },
   });
+
+
+
+
+
+
 
 
 

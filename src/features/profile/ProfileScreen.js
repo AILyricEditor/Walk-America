@@ -37,6 +37,7 @@ import {
 import { StepSourceBadge } from '../health/StepSourceBadge';
 import { DAILY_STEP_GOAL } from '../health/walkingStats';
 import { toLocalDateString } from '../health/validation';
+import { openHealthConnectSettings } from '../health';
 import { CONTINENTAL_US_MILES, summarizeJourney } from '../journey/journey';
 import { useSavedRoutes } from '../saved-routes/useSavedRoutes';
 import { useAuth } from '../../providers/AuthProvider';
@@ -527,6 +528,12 @@ export function ProfileScreen() {
               label="Connect"
               loading={history.connecting}
               onPress={history.requestPermission}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              label="Settings"
+              onPress={() => openHealthConnectSettings().catch(() => {})}
             />
           </View>
         ) : history.status === HISTORY_STATUS.UNAVAILABLE ? (
