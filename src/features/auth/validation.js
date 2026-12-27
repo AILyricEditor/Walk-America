@@ -34,8 +34,8 @@ export function validateFullName(value = '') {
     return 'Your name needs at least 2 characters.';
   }
 
-  if (name.length > 80) {
-    return 'Keep your name under 80 characters.';
+  if (name.length > 24) {
+    return 'Keep your name under 24 characters.';
   }
 
   return null;

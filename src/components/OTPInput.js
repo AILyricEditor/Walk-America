@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -152,6 +153,34 @@ export default function OTPInput({
     }
   }, [code, disabled]);
 
+  // When the system back button (Android) dismisses the keyboard, the hidden
+  // TextInput can lose native focus without firing onBlur, leaving the field
+  // "locked" in a focused state so tapping it won't reopen the keyboard.
+  // Reset the focus state whenever the keyboard hides so the next tap refocuses.
+  useEffect(() => {
+    const subscription = Keyboard.addListener('keyboardDidHide', () => {
+      setFocused(false);
+    });
+    return () => subscription.remove();
+  }, []);
+
+  // Focus the hidden input once the screen settles so the keyboard opens
+  // right away. autoFocus alone can fire before the Android screen transition
+  // finishes, and the keyboard is then dismissed again; focusing after the
+  // transition keeps it open.
+  useEffect(() => {
+    if (!autoFocus) {
+      return undefined;
+    }
+
+    const timer = setTimeout(() => {
+      input.current?.focus();
+    }, 250);
+
+    return () => clearTimeout(timer);
+    // Run once on mount; autoFocus is not meant to toggle later.
+  }, []);
+
   const change = raw => {
     // No maxLength on the input, so pasting "123-456" or a longer SMS snippet
     // still fills every cell.
@@ -204,7 +233,13 @@ export default function OTPInput({
           accessibilityHint="Enter the code sent to your email"
           accessibilityState={{ disabled: Boolean(disabled) }}
           disabled={disabled}
-          onPress={() => input.current?.focus()}
+          onPress={() => {
+            // Blur first so the focus change isn't lost when the input
+            // still holds native focus but the keyboard is hidden.
+            input.current?.blur();
+            setFocused(true);
+            input.current?.focus();
+          }}
           style={styles.row}
         >
           {Array.from({ length }, (_, index) => (
@@ -250,8 +285,7 @@ export default function OTPInput({
         textContentType="oneTimeCode"
         autoComplete="one-time-code"
         importantForAutofill="yes"
-        autoFocus={autoFocus}
-        caretHidden
+        caretHidden={!focused}
         accessibilityLabel={a11yLabel}
         accessibilityHint={
           error

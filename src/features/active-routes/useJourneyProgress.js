@@ -1,19 +1,23 @@
-import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { useHealthSettings } from '../../providers/HealthSettingsProvider';
+import { readActivityBetween } from '../health/activitySource';
 import {
   getPermissionStatus,
   isAvailable,
-  readStepsBetween,
   requestStepsPermission,
 } from '../health/health';
 import { WALKING_STATUS } from '../health/useWalkingStats';
+import { startOfLocalDay, toLocalDateString } from '../health/validation';
+import { simulatedHistoryRange } from '../health/simulatedSteps';
 import {
   JOURNEY_PROGRESS_QUERY_ROOT,
   JOURNEY_PROGRESS_STATE,
   calculateJourneyProgress,
+  journeyCountsFromToday,
   journeyProgressQueryKey,
   journeyStepRange,
 } from './journeyProgress';
@@ -33,16 +37,51 @@ const PERMISSION = {
 const REFRESH_INTERVAL_MS = 60 * 1000;
 const PROGRESS_STALE_TIME_MS = 30 * 1000;
 
+async function readJourneyRange(journey, { simulate }) {
+  // Simulation counts the whole seven-day history shown in Settings, not
+  // only activity after the journey's started_at instant. A journey started
+  // today would otherwise miss today's earlier simulated windows.
+  const { startTime, endTime } = simulate
+    ? simulatedHistoryRange()
+    : journeyStepRange(journey);
+  return readActivityBetween(startTime, endTime, { simulate });
+}
+
+async function readTodayRange({ simulate }) {
+  const now = new Date();
+  const start = startOfLocalDay(now);
+
+  // Just after midnight the range can be empty; report no activity instead of
+  // asking Health Connect for an invalid range.
+  if (now.getTime() <= start.getTime()) {
+    return {
+      startTime: start.toISOString(),
+      endTime: now.toISOString(),
+      steps: 0,
+      distanceMeters: 0,
+    };
+  }
+
+  return readActivityBetween(start.toISOString(), now.toISOString(), {
+    simulate,
+  });
+}
+
 /**
- * Independently reads Health Connect steps for every active journey, using
- * each journey's own started_at as the lower bound. Results stay in React
- * Query's in-memory cache; nothing is written back to Supabase.
+ * Independently reads activity for every active journey, using each
+ * journey's own started_at as the lower bound. A single shared read covers
+ * today's portion for routes that started on an earlier day.
+ *
+ * Results stay in React Query's in-memory cache; nothing is written back to
+ * Supabase. When simulation is active it feeds the exact same query and
+ * calculation pipeline as Health Connect.
  */
 export function useJourneyProgress(
   journeys = [],
   { enabled = true, refreshOnFocus = true } = {},
 ) {
   const queryClient = useQueryClient();
+  const { simulateStepsEnabled } = useHealthSettings();
   const [availability, setAvailability] = useState({
     status: AVAILABILITY.CHECKING,
     message: null,
@@ -50,6 +89,7 @@ export function useJourneyProgress(
   const [permission, setPermission] = useState(PERMISSION.CHECKING);
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState(null);
+  const todayKey = toLocalDateString();
 
   const checkConnection = useCallback(async () => {
     try {
@@ -108,23 +148,46 @@ export function useJourneyProgress(
     }
   }, [connecting]);
 
+  // Simulation is an explicit source switch: while it is on, journey progress
+  // reads the simulated seven-day history instead of Health Connect.
+  const simulateSteps = enabled && simulateStepsEnabled;
   const canRead =
     enabled &&
-    availability.status === AVAILABILITY.READY &&
-    permission === PERMISSION.GRANTED;
+    (simulateSteps ||
+      (availability.status === AVAILABILITY.READY &&
+        permission === PERMISSION.GRANTED));
+  const source = simulateSteps ? 'simulated' : 'health-connect';
+  // Simulation always reads today separately: the journey total now covers
+  // the whole simulated week, while the "today" overlay must stay one day.
+  const todayFetchesJourneys =
+    simulateSteps ||
+    journeys.some((journey) => journeyCountsFromToday(journey));
 
   const queries = useQueries({
     queries: journeys.map((journey) => ({
-      queryKey: journeyProgressQueryKey(journey.id, journey.startedAt),
-      queryFn: () => {
-        const { startTime, endTime } = journeyStepRange(journey);
-        return readStepsBetween(startTime, endTime);
-      },
+      queryKey: journeyProgressQueryKey(
+        journey.id,
+        journey.startedAt,
+        source,
+      ),
+      queryFn: () => readJourneyRange(journey, { simulate: simulateSteps }),
       enabled: canRead,
       retry: 1,
       staleTime: PROGRESS_STALE_TIME_MS,
       refetchInterval: canRead ? REFRESH_INTERVAL_MS : false,
     })),
+  });
+
+  // One read shared by every route that started before today, instead of
+  // repeating the same midnight-to-now Health Connect aggregate per route.
+  const todayQuery = useQuery({
+    queryKey: [...JOURNEY_PROGRESS_QUERY_ROOT, 'today', todayKey, source],
+    queryFn: () => readTodayRange({ simulate: simulateSteps }),
+    enabled: canRead && todayFetchesJourneys,
+    retry: 1,
+    staleTime: PROGRESS_STALE_TIME_MS,
+    refetchInterval:
+      canRead && todayFetchesJourneys ? REFRESH_INTERVAL_MS : false,
   });
 
   const refresh = useCallback(() => {
@@ -197,36 +260,73 @@ export function useJourneyProgress(
         return;
       }
 
-      if (query.data?.steps === null || query.data?.steps === undefined) {
+      const activity = query.data;
+
+      if (
+        !activity ||
+        (activity.steps === null && activity.distanceMeters === null)
+      ) {
         progress[journey.id] = { state: JOURNEY_PROGRESS_STATE.NO_DATA };
         return;
       }
 
-      const calculated = calculateJourneyProgress(journey, query.data.steps);
+      // Today's portion comes from the journey itself when it started today,
+      // otherwise from the shared midnight-to-now read. It only colors the
+      // already-completed section; it is never added to the total again.
+      const startedToday = !journeyCountsFromToday(journey);
+      const todaySteps = simulateSteps
+        ? todayQuery.data?.steps
+        : startedToday
+          ? activity.steps
+          : todayQuery.data?.steps;
+      const todayDistanceMeters = simulateSteps
+        ? todayQuery.data?.distanceMeters
+        : startedToday
+          ? activity.distanceMeters
+          : todayQuery.data?.distanceMeters;
+      const calculated = calculateJourneyProgress(journey, activity.steps, {
+        distanceMeters: activity.distanceMeters,
+        todaySteps,
+        todayDistanceMeters,
+        source: activity.source ?? source,
+      });
+
       progress[journey.id] = calculated
         ? { state: JOURNEY_PROGRESS_STATE.READY, ...calculated }
         : { state: JOURNEY_PROGRESS_STATE.NO_DATA };
     });
 
     return progress;
-  }, [journeys, queries, canRead, isCheckingAccess]);
+  }, [
+    journeys,
+    queries,
+    todayQuery.data,
+    canRead,
+    isCheckingAccess,
+    simulateSteps,
+    source,
+  ]);
 
   let status = WALKING_STATUS.READY;
   let message = null;
 
   if (!enabled) {
     status = WALKING_STATUS.READY;
-  } else if (availability.status === AVAILABILITY.UNAVAILABLE) {
+  } else if (!simulateSteps && availability.status === AVAILABILITY.UNAVAILABLE) {
     status = WALKING_STATUS.UNAVAILABLE;
     message = availability.message;
   } else if (
     availability.status === AVAILABILITY.CHECKING ||
-    permission === PERMISSION.CHECKING
+    (!simulateSteps && permission === PERMISSION.CHECKING)
   ) {
     status = WALKING_STATUS.CHECKING;
-  } else if (permission === PERMISSION.DENIED) {
+  } else if (!simulateSteps && permission === PERMISSION.DENIED) {
     status = WALKING_STATUS.PERMISSION_REQUIRED;
-  } else if (journeys.length > 0 && queries.every((query) => query.isLoading)) {
+  } else if (
+    journeys.length > 0 &&
+    queries.every((query) => query.isLoading) &&
+    (!todayFetchesJourneys || todayQuery.isLoading)
+  ) {
     status = WALKING_STATUS.LOADING;
   }
 
@@ -234,9 +334,12 @@ export function useJourneyProgress(
     status,
     message,
     canRead,
+    simulated: simulateSteps,
     progressById,
-    isFetching: queries.some((query) => query.isFetching),
-    hasReadError: queries.some((query) => query.isError),
+    isFetching:
+      queries.some((query) => query.isFetching) || todayQuery.isFetching,
+    hasReadError:
+      queries.some((query) => query.isError) || todayQuery.isError,
     connecting,
     connectError,
     requestPermission,

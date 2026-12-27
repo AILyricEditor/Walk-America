@@ -2,15 +2,21 @@ import { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 
-import { Button, Input } from '../../components';
-import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { FloatingInput } from '@/components/ui/floating-input';
+
+import { Button } from '../../components';
+import { StatefulButton } from '../../components/ui/stateful-button';
+import {
+  useResponsiveThemedStyles,
+  useTheme,
+} from '../../providers/ThemeProvider';
 import { spacing } from '../../theme';
 
 const CONFIRMATION = 'GIVE UP';
@@ -25,7 +31,7 @@ export function GiveUpDialog({
 }) {
   const { theme } = useTheme();
   const { textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
   const [confirmation, setConfirmation] = useState('');
 
   useEffect(() => {
@@ -45,7 +51,7 @@ export function GiveUpDialog({
       onRequestClose={cancel ?? (() => {})}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
         style={styles.overlay}
       >
         <Pressable
@@ -55,6 +61,11 @@ export function GiveUpDialog({
           style={StyleSheet.absoluteFill}
         />
         <View style={styles.dialog}>
+          <ScrollView
+            contentContainerStyle={styles.dialogContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
           <Text style={textStyles.subheading}>Give up this route?</Text>
           <Text style={textStyles.bodyMuted}>
             {journey
@@ -62,12 +73,11 @@ export function GiveUpDialog({
               : 'This journey will move to Finished Routes as Given Up. The saved route stays in Saved Routes.'}
           </Text>
 
-          <Input
+          <FloatingInput
             label="Type GIVE UP to confirm"
-            hint="The confirmation must match exactly."
+            helper="The confirmation must match exactly."
             value={confirmation}
             onChangeText={setConfirmation}
-            placeholder="GIVE UP"
             autoCapitalize="characters"
             autoCorrect={false}
             maxLength={CONFIRMATION.length}
@@ -86,43 +96,50 @@ export function GiveUpDialog({
               disabled={isPending}
               onPress={onCancel}
             />
-            <Button
-              variant="destructive"
+            <StatefulButton
               size="sm"
-              label="Give Up"
-              loading={isPending}
+              color={theme.colors.error}
+              loadingText="Giving up…"
+              state={isPending ? 'loading' : 'idle'}
               disabled={!matches || isPending}
               onPress={() => {
                 if (matches) {
                   onConfirm();
                 }
               }}
-            />
+            >
+              Give Up
+            </StatefulButton>
           </View>
+          </ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
-const createStyles = ({ colors }) =>
+const createStyles = ({ colors }, responsive) =>
   StyleSheet.create({
     overlay: {
       flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
-      padding: spacing.md,
+      padding: responsive.gutter,
       backgroundColor: 'rgba(0, 0, 0, 0.45)',
     },
     dialog: {
       width: '100%',
-      maxWidth: 480,
-      gap: spacing.md,
-      padding: spacing.md,
+      maxWidth: responsive.dialogWidth,
+      maxHeight: '100%',
       borderRadius: 16,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,
+      overflow: 'hidden',
+    },
+    dialogContent: {
+      gap: responsive.cardGap,
+      padding: responsive.cardPadding,
     },
     errorText: {
       color: colors.error,
@@ -130,6 +147,7 @@ const createStyles = ({ colors }) =>
     actions: {
       flexDirection: 'row',
       justifyContent: 'flex-end',
+      flexWrap: 'wrap',
       gap: spacing.sm,
     },
   });

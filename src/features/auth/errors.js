@@ -74,10 +74,6 @@ export function getAuthErrorMessage(
     return 'Too many attempts. Wait a moment before trying again.';
   }
 
-  if (lower.includes('password should be')) {
-    return 'Choose a stronger password.';
-  }
-
   if (
     lower.includes('network') ||
     lower.includes('fetch') ||

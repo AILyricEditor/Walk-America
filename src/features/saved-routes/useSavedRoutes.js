@@ -51,6 +51,8 @@ export function useRenameRoute(userId) {
     onSuccess: (updated) => {
       queryClient.setQueryData(savedRoutesKeys.detail(userId, updated.id), updated);
       queryClient.invalidateQueries({ queryKey: savedRoutesKeys.list(userId) });
+      // Migration 0008 syncs the saved route name into its active journey.
+      queryClient.invalidateQueries({ queryKey: ['active-routes'] });
     },
   });
 }

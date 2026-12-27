@@ -72,6 +72,25 @@ export async function fetchOrCreateProfile(user) {
   throw insertError;
 }
 
+/**
+ * Admin status lives in its own table so a profile update can never grant it.
+ * RLS only lets a signed-in user read their own row.
+ */
+export async function fetchIsAdmin(userId) {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('admins')
+    .select('user_id')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (error) {
+    throw error;
+  }
+
+  return Boolean(data);
+}
+
 export async function updateProfile(userId, updates) {
   const client = requireClient();
   const { data, error } = await client

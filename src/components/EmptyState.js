@@ -19,10 +19,14 @@ export function EmptyState({
 
   return (
     <View style={[surfaces.card, styles.container, style]}>
-      <View style={[styles.iconBadge, { backgroundColor: colors.surfaceInset }]}>
-        <Ionicons name={icon} size={20} color={colors.textMuted} />
+      <View style={styles.headerRow}>
+        <View
+          style={[styles.iconBadge, { backgroundColor: colors.surfaceInset }]}
+        >
+          <Ionicons name={icon} size={20} color={colors.textMuted} />
+        </View>
+        <Text style={[textStyles.subheading, styles.title]}>{title}</Text>
       </View>
-      <Text style={textStyles.subheading}>{title}</Text>
       {message ? <Text style={textStyles.bodyMuted}>{message}</Text> : null}
       {actionLabel && onAction ? (
         <Button
@@ -41,6 +45,15 @@ const styles = StyleSheet.create({
   container: {
     gap: spacing.sm,
     alignItems: 'flex-start',
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    alignSelf: 'stretch',
+  },
+  title: {
+    flexShrink: 1,
   },
   iconBadge: {
     width: 36,

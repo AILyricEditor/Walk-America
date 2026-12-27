@@ -16,7 +16,8 @@ import {
   SectionHeading,
 } from '../../components';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
-import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
+import { useResponsive } from '../../responsive';
 import { fontSizes, fontWeights, radii, spacing } from '../../theme';
 import { DAILY_STEP_GOAL, stepsToMiles } from '../health/walkingStats';
 import { toLocalDateString } from '../health/validation';
@@ -67,7 +68,7 @@ function getStatusMeta() {
 function DayDetail({ day }) {
   const { theme } = useTheme();
   const { textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
   const STATUS_META = getStatusMeta();
   const status = getDayStatus(day, DAILY_STEP_GOAL);
   const meta = STATUS_META[status];
@@ -113,7 +114,9 @@ function DayDetail({ day }) {
 function DailyBar({ ratio, met, hasData, reduceMotion }) {
   const { theme } = useTheme();
   const { colors } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
+  const responsive = useResponsive();
+  const trackHeight = responsive.isTabletUp ? 120 : BAR_TRACK_HEIGHT;
   const animated = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -141,7 +144,7 @@ function DailyBar({ ratio, met, hasData, reduceMotion }) {
           {
             height: animated.interpolate({
               inputRange: [0, 1],
-              outputRange: [0, BAR_TRACK_HEIGHT],
+              outputRange: [0, trackHeight],
             }),
             backgroundColor: met ? colors.primary : colors.textMuted,
             opacity: hasData ? 1 : 0,
@@ -156,7 +159,7 @@ function DailyBar({ ratio, met, hasData, reduceMotion }) {
 function DailyBars({ days }) {
   const { theme } = useTheme();
   const { textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
   const reduceMotion = useReduceMotion();
   const max = Math.max(...days.map((day) => getStepValue(day) ?? 0), 1);
 
@@ -192,7 +195,7 @@ function DailyBars({ days }) {
 function Delta({ current, previous, label }) {
   const { theme } = useTheme();
   const { colors } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
 
   if (previous === null || previous === undefined || previous === 0) {
     return <Text style={styles.deltaMuted}>No prior period data</Text>;
@@ -226,7 +229,7 @@ function Delta({ current, previous, label }) {
 function PeriodCard({ label, steps, previousSteps, comparisonLabel, goalDays }) {
   const { theme } = useTheme();
   const { colors, textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
 
   return (
     <Card style={styles.periodCard}>
@@ -249,7 +252,7 @@ function PeriodCard({ label, steps, previousSteps, comparisonLabel, goalDays }) 
 export function AnalyticsScreen() {
   const { theme } = useTheme();
   const { colors, textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
   const todayString = toLocalDateString();
   const history = useStepHistory(todayString, {
     enabled: !USE_PLACEHOLDER_STEP_DATA,
@@ -308,19 +311,24 @@ export function AnalyticsScreen() {
   const totalMiles = stepsToMiles(milestones.totalSteps);
 
   return (
-    <Screen scrollable contentContainerStyle={styles.screen}>
-      <AppHeader
-        actions={
-          <Button
-            variant="ghost"
-            icon="refresh"
-            accessibilityLabel="Refresh step history"
-            disabled={isBusy || isPlaceholder}
-            loading={isBusy}
-            onPress={refresh}
-          />
-        }
-      />
+    <Screen
+      scrollable
+      contentContainerStyle={styles.screen}
+      header={
+        <AppHeader
+          actions={
+            <Button
+              variant="ghost"
+              icon="refresh"
+              accessibilityLabel="Refresh step history"
+              disabled={isBusy || isPlaceholder}
+              loading={isBusy}
+              onPress={refresh}
+            />
+          }
+        />
+      }
+    >
 
       {history.status === HISTORY_STATUS.CHECKING ? (
         <LoadingState message="Checking Health Connect…" inline style={styles.topGap} />
@@ -568,27 +576,28 @@ export function AnalyticsScreen() {
   );
 }
 
-const createStyles = ({ colors }) =>
+const createStyles = ({ colors }, responsive) =>
   StyleSheet.create({
     screen: {
       paddingBottom: spacing.xxl,
     },
     topGap: {
-      marginTop: spacing.xl,
+      marginTop: responsive.sectionGap,
     },
     hero: {
-      marginTop: spacing.xl,
+      marginTop: responsive.sectionGap,
       gap: spacing.sm,
     },
     heroHeader: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      flexWrap: 'wrap',
       gap: spacing.sm,
     },
     heroPercent: {
-      fontSize: fontSizes.display,
-      lineHeight: 44,
+      fontSize: responsive.font(fontSizes.display),
+      lineHeight: responsive.font(44),
       fontWeight: fontWeights.bold,
       letterSpacing: -0.5,
       color: colors.text,
@@ -620,17 +629,18 @@ const createStyles = ({ colors }) =>
       backgroundColor: colors.divider,
     },
     periodRow: {
-      flexDirection: 'row',
+      flexDirection: responsive.isCompact ? 'column' : 'row',
       gap: spacing.md,
       marginTop: spacing.md,
     },
     periodCard: {
       flex: 1,
+      minWidth: 0,
       gap: spacing.xs,
     },
     periodValue: {
-      fontSize: fontSizes.xxl,
-      lineHeight: 34,
+      fontSize: responsive.font(fontSizes.xxl),
+      lineHeight: responsive.font(34),
       fontWeight: fontWeights.bold,
       letterSpacing: -0.5,
       color: colors.text,
@@ -649,7 +659,7 @@ const createStyles = ({ colors }) =>
       color: colors.textMuted,
     },
     section: {
-      marginTop: spacing.xl,
+      marginTop: responsive.sectionGap,
       gap: spacing.md,
     },
     bars: {
@@ -666,8 +676,8 @@ const createStyles = ({ colors }) =>
     },
     barTrack: {
       width: '100%',
-      maxWidth: 36,
-      height: BAR_TRACK_HEIGHT,
+      maxWidth: responsive.isTabletUp ? 44 : 36,
+      height: responsive.isTabletUp ? 120 : BAR_TRACK_HEIGHT,
       borderRadius: radii.sm,
       backgroundColor: colors.surfaceInset,
       justifyContent: 'flex-end',
@@ -699,19 +709,19 @@ const createStyles = ({ colors }) =>
       paddingVertical: spacing.xs,
     },
     monthLabel: {
-      width: 74,
-      fontSize: fontSizes.sm,
+      width: responsive.isCompact ? 64 : 84,
+      fontSize: responsive.font(fontSizes.sm),
       fontWeight: fontWeights.medium,
       color: colors.text,
     },
     monthBar: {
       flex: 1,
-      minWidth: 80,
+      minWidth: 60,
     },
     monthSteps: {
-      width: 64,
+      width: responsive.isCompact ? 56 : 72,
       textAlign: 'right',
-      fontSize: fontSizes.sm,
+      fontSize: responsive.font(fontSizes.sm),
       fontWeight: fontWeights.semibold,
       color: colors.text,
     },
@@ -727,8 +737,9 @@ const createStyles = ({ colors }) =>
       gap: spacing.md,
     },
     milestone: {
-      flexBasis: '45%',
+      flexBasis: responsive.isTabletUp ? '23%' : responsive.isCompact ? '100%' : '45%',
       flexGrow: 1,
+      minWidth: 0,
       gap: 2,
     },
     milestoneLabel: {
@@ -754,6 +765,7 @@ const createStyles = ({ colors }) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      flexWrap: 'wrap',
       gap: spacing.sm,
     },
     detailDate: {

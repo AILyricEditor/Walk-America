@@ -24,7 +24,7 @@ import {
 } from '../../features/health/walkingStats';
 import { toLocalDateString } from '../../features/health/validation';
 import { CONTINENTAL_US_MILES, summarizeJourney } from '../../features/journey/journey';
-import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
 import { fontSizes, fontWeights, spacing } from '../../theme';
 
 const STATUS_BADGES = {
@@ -46,7 +46,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const { colors, textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
   const today = toLocalDateString();
   const stats = useWalkingStats(today);
   const { refresh } = stats;
@@ -79,7 +79,7 @@ export default function HomeScreen() {
 
   const healthDescription =
     stats.simulated
-      ? 'Showing simulated steps because Health Connect is unavailable.'
+      ? 'Showing the simulated seven-day step history.'
       : stats.status === WALKING_STATUS.READY
       ? 'Reading today’s activity from Health Connect.'
       : stats.status === WALKING_STATUS.PERMISSION_REQUIRED
@@ -141,9 +141,11 @@ export default function HomeScreen() {
   }
 
   return (
-    <Screen scrollable contentContainerStyle={styles.dashboard}>
-      <AppHeader />
-
+    <Screen
+      scrollable
+      contentContainerStyle={styles.dashboard}
+      header={<AppHeader />}
+    >
       <Card variant="feature" style={styles.hero}>
         <View style={styles.heroHeader}>
           <Text style={textStyles.overline}>Today’s activity</Text>
@@ -276,7 +278,7 @@ export default function HomeScreen() {
           <QuickAction
             icon="trail-sign-outline"
             label="Plan a route"
-            onPress={() => router.navigate('/route-planner')}
+            onPress={() => router.navigate('/route-creation')}
           />
           <QuickAction
             icon="bookmark-outline"
@@ -306,41 +308,33 @@ export default function HomeScreen() {
               </View>
               <View style={styles.healthText}>
                 <Text style={textStyles.subheading}>Health Connect</Text>
-                <Text style={textStyles.caption} numberOfLines={2}>
+                <Text style={textStyles.caption} numberOfLines={3}>
                   {healthDescription}
                 </Text>
               </View>
             </View>
             <Badge label={statusBadge.label} tone={statusBadge.tone} dot />
           </View>
-
-          <Button
-            variant="ghost"
-            compact
-            label="Manage in Settings"
-            icon="settings-outline"
-            onPress={() => router.navigate('/settings')}
-            style={styles.manageButton}
-          />
         </Card>
       </View>
     </Screen>
   );
 }
 
-const createStyles = ({ colors }) =>
+const createStyles = ({ colors }, responsive) =>
   StyleSheet.create({
     dashboard: {
       paddingBottom: spacing.xxl,
     },
     hero: {
-      marginTop: spacing.xl,
+      marginTop: responsive.isCompact ? spacing.lg : spacing.xl,
       gap: spacing.sm,
     },
     heroHeader: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      flexWrap: 'wrap',
       gap: spacing.sm,
     },
     heroAction: {
@@ -356,8 +350,8 @@ const createStyles = ({ colors }) =>
       marginTop: spacing.xs,
     },
     stepsValue: {
-      fontSize: fontSizes.display,
-      lineHeight: 44,
+      fontSize: responsive.font(fontSizes.display),
+      lineHeight: responsive.font(44),
       fontWeight: fontWeights.bold,
       letterSpacing: -0.5,
       color: colors.text,
@@ -370,6 +364,7 @@ const createStyles = ({ colors }) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      flexWrap: 'wrap',
       gap: spacing.sm,
     },
     goalPercent: {
@@ -380,6 +375,7 @@ const createStyles = ({ colors }) =>
     statRow: {
       flexDirection: 'row',
       alignItems: 'center',
+      flexWrap: 'wrap',
       gap: spacing.sm,
       marginTop: spacing.sm,
       paddingTop: spacing.md,
@@ -388,8 +384,8 @@ const createStyles = ({ colors }) =>
     },
     stat: {
       flex: 1,
+      minWidth: 72,
       gap: 2,
-      minWidth: 0,
     },
     statValue: {
       fontSize: fontSizes.lg,
@@ -402,7 +398,7 @@ const createStyles = ({ colors }) =>
       backgroundColor: colors.divider,
     },
     section: {
-      marginTop: spacing.xl,
+      marginTop: responsive.sectionGap,
       gap: spacing.md,
     },
     journeyCard: {
@@ -411,11 +407,12 @@ const createStyles = ({ colors }) =>
     journeyMetric: {
       flexDirection: 'row',
       alignItems: 'baseline',
+      flexWrap: 'wrap',
       gap: spacing.xs,
     },
     journeyMiles: {
-      fontSize: fontSizes.display,
-      lineHeight: 44,
+      fontSize: responsive.font(fontSizes.display),
+      lineHeight: responsive.font(44),
       fontWeight: fontWeights.bold,
       letterSpacing: -0.5,
       color: colors.text,
@@ -428,6 +425,7 @@ const createStyles = ({ colors }) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      flexWrap: 'wrap',
       gap: spacing.sm,
     },
     journeyLink: {
@@ -445,7 +443,7 @@ const createStyles = ({ colors }) =>
     actionGrid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: spacing.sm,
+      gap: responsive.cardGap,
     },
     healthCard: {
       gap: spacing.sm,
@@ -454,6 +452,7 @@ const createStyles = ({ colors }) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      flexWrap: 'wrap',
       gap: spacing.sm,
     },
     healthTitle: {
@@ -461,9 +460,11 @@ const createStyles = ({ colors }) =>
       alignItems: 'center',
       gap: spacing.sm,
       flexShrink: 1,
+      minWidth: 0,
     },
     healthText: {
       flexShrink: 1,
+      minWidth: 0,
       gap: 2,
     },
     iconBadge: {
@@ -473,9 +474,6 @@ const createStyles = ({ colors }) =>
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.surfaceInset,
-    },
-    manageButton: {
-      alignSelf: 'flex-start',
     },
     errorText: {
       fontSize: fontSizes.xs,

@@ -3,6 +3,7 @@ import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { usePressScale } from '../hooks/usePressScale';
 import { useTheme, useThemedStyles } from '../providers/ThemeProvider';
+import { useResponsive } from '../responsive';
 import { fontSizes, fontWeights, spacing } from '../theme';
 
 /**
@@ -13,11 +14,22 @@ export function QuickAction({ icon, label, onPress, variant = 'outline', style }
   const { theme } = useTheme();
   const { colors } = theme;
   const styles = useThemedStyles(createStyles);
+  const responsive = useResponsive();
   const isPrimary = variant === 'primary';
   const { scaleStyle, onPressIn, onPressOut } = usePressScale(0.98);
 
   return (
-    <Animated.View style={[styles.wrapper, style, scaleStyle]}>
+    <Animated.View
+      style={[
+        styles.wrapper,
+        {
+          flexBasis: `${Math.floor(100 / responsive.gridColumns)}%`,
+          minWidth: 0,
+        },
+        style,
+        scaleStyle,
+      ]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -27,6 +39,10 @@ export function QuickAction({ icon, label, onPress, variant = 'outline', style }
         style={({ pressed }) => [
           theme.surfaces.cardInteractive,
           styles.tile,
+          {
+            minHeight: responsive.touchTarget + 16,
+            padding: responsive.isCompact ? spacing.sm + 2 : spacing.sm + 4,
+          },
           pressed && styles.pressed,
         ]}
       >
@@ -37,7 +53,10 @@ export function QuickAction({ icon, label, onPress, variant = 'outline', style }
             color={isPrimary ? colors.primary : colors.text}
           />
         </View>
-        <Text style={styles.label} numberOfLines={2}>
+        <Text
+          style={[styles.label, { fontSize: responsive.font(fontSizes.sm) }]}
+          numberOfLines={2}
+        >
           {label}
         </Text>
         <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />

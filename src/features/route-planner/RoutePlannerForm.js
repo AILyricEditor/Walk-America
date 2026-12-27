@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   StyleSheet,
   Text,
@@ -9,8 +8,9 @@ import {
 } from 'react-native';
 
 import { ProgressBar } from '../../components/ProgressBar';
+import { StatefulButton } from '../../components/ui/stateful-button';
 import { useAuth } from '../../providers/AuthProvider';
-import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
 import { fontSizes, fontWeights, radii, spacing } from '../../theme';
 import { LocationSearchField } from './LocationSearchField';
 import { buildSavedRoutePayload } from '../saved-routes/savedRouteMapping';
@@ -26,7 +26,7 @@ function WaypointAction({
 }) {
   const { theme } = useTheme();
   const { colors } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
   const color = disabled
     ? colors.textMuted
     : tone === 'error'
@@ -38,6 +38,7 @@ function WaypointAction({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       disabled={disabled}
+      hitSlop={6}
       onPress={onPress}
       style={[styles.waypointAction, disabled && styles.waypointActionDisabled]}
     >
@@ -53,7 +54,7 @@ function WaypointAction({
 export function RoutePlannerFields({ planner }) {
   const { theme } = useTheme();
   const { colors } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
   const {
     startingLocation,
     destinationLocation,
@@ -143,7 +144,7 @@ export function RoutePlannerFields({ planner }) {
 export function RoutePlannerFeedback({ planner }) {
   const { theme } = useTheme();
   const { textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
   const { status, routeMutation } = planner;
 
   return (
@@ -178,7 +179,7 @@ export function RoutePlannerFeedback({ planner }) {
 export function RoutePlannerCreateButton({ planner }) {
   const { theme } = useTheme();
   const { buttons, colors, textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
   const {
     startingLocation,
     destinationLocation,
@@ -264,33 +265,26 @@ export function RoutePlannerCreateButton({ planner }) {
             <Text style={buttons.outlineLabel}>Discard</Text>
           </Pressable>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Save route"
-            accessibilityState={{ disabled: saveMutation.isPending || isSaved }}
+          <StatefulButton
+            block
+            loadingText="Saving…"
+            successText="Saved"
+            errorText="Try again"
+            state={
+              saveMutation.isPending
+                ? 'loading'
+                : isSaved
+                  ? 'success'
+                  : saveError
+                    ? 'error'
+                    : 'idle'
+            }
             disabled={saveMutation.isPending || isSaved}
             onPress={handleSave}
-            style={({ pressed }) => [
-              buttons.base,
-              buttons.primary,
-              styles.halfButton,
-              (saveMutation.isPending || isSaved) && buttons.disabled,
-              pressed && styles.pressed,
-            ]}
+            style={styles.halfButton}
           >
-            {saveMutation.isPending ? (
-              <ActivityIndicator size="small" color={colors.textInverse} />
-            ) : (
-              <Ionicons
-                name={isSaved ? 'checkmark' : 'save-outline'}
-                size={18}
-                color={colors.textInverse}
-              />
-            )}
-            <Text style={buttons.label}>
-              {saveMutation.isPending ? 'Saving…' : isSaved ? 'Saved' : 'Save'}
-            </Text>
-          </Pressable>
+            Save
+          </StatefulButton>
         </View>
 
         {saveError ? (
@@ -328,100 +322,84 @@ export function RoutePlannerCreateButton({ planner }) {
   );
 }
 
-/**
- * Route planning controls shared by the Route Planner screen and the Map tab.
- * Expects the object returned by useRoutePlanner.
- */
-export function RoutePlannerForm({ planner }) {
-  const { theme } = useTheme();
-  const { surfaces } = theme;
-  const styles = useThemedStyles(createStyles);
-
-  return (
-    <View style={[surfaces.card, styles.formCard]}>
-      <RoutePlannerFields planner={planner} />
-      <RoutePlannerCreateButton planner={planner} />
-      <RoutePlannerFeedback planner={planner} />
-    </View>
-  );
-}
-
-const createStyles = ({ colors }) =>
+const createStyles = ({ colors }, responsive) =>
   StyleSheet.create({
-    formCard: {
-    gap: spacing.md,
-  },
-  pressed: {
-    opacity: 0.8,
-  },
-  createButtonInactive: {
-    backgroundColor: colors.surfaceInset,
-  },
-  createLabelInactive: {
-    color: colors.textMuted,
-  },
-  routingProgress: {
-    minHeight: 48,
-    justifyContent: 'center',
-    gap: spacing.xs,
-  },
-  saveDiscard: {
-    gap: spacing.xs,
-  },
-  saveDiscardRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  halfButton: {
-    flex: 1,
-  },
-  successText: {
-    color: colors.success,
-    fontWeight: fontWeights.medium,
-  },
-  waypoint: {
-    gap: spacing.xs,
-  },
-  waypointActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: spacing.md,
-  },
-  waypointAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingVertical: 2,
-  },
-  waypointActionDisabled: {
-    opacity: 0.4,
-  },
-  waypointActionText: {
-    fontSize: fontSizes.xs,
-    fontWeight: fontWeights.medium,
-  },
-  addStop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.border,
-  },
-  addStopText: {
-    fontSize: fontSizes.sm,
-    fontWeight: fontWeights.medium,
-    color: colors.primary,
-  },
-  errorText: {
-    color: colors.error,
-    fontWeight: fontWeights.medium,
-  },
-  infoText: {
-    color: colors.primary,
-    fontWeight: fontWeights.medium,
-  },
-});
+    pressed: {
+      opacity: 0.8,
+    },
+    createButtonInactive: {
+      backgroundColor: colors.surfaceInset,
+    },
+    createLabelInactive: {
+      color: colors.textMuted,
+    },
+    routingProgress: {
+      minHeight: responsive.touchTarget,
+      justifyContent: 'center',
+      gap: spacing.xs,
+    },
+    saveDiscard: {
+      gap: spacing.xs,
+    },
+    saveDiscardRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+    },
+    halfButton: {
+      flex: 1,
+      minWidth: 140,
+    },
+    successText: {
+      color: colors.success,
+      fontWeight: fontWeights.medium,
+    },
+    waypoint: {
+      gap: spacing.xs,
+    },
+    waypointActions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'flex-end',
+      gap: responsive.isCompact ? spacing.sm : spacing.md,
+    },
+    waypointAction: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 2,
+      minHeight: 32,
+      paddingVertical: 2,
+    },
+    waypointActionDisabled: {
+      opacity: 0.4,
+    },
+    waypointActionText: {
+      fontSize: responsive.font(fontSizes.xs),
+      fontWeight: fontWeights.medium,
+    },
+    addStop: {
+      minHeight: responsive.touchTarget,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+      paddingVertical: spacing.sm,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderStyle: 'dashed',
+      borderColor: colors.border,
+    },
+    addStopText: {
+      fontSize: responsive.font(fontSizes.sm),
+      fontWeight: fontWeights.medium,
+      color: colors.primary,
+    },
+    errorText: {
+      color: colors.error,
+      fontWeight: fontWeights.medium,
+    },
+    infoText: {
+      color: colors.primary,
+      fontWeight: fontWeights.medium,
+    },
+  });

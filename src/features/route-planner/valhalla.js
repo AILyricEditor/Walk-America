@@ -9,8 +9,8 @@ import { PRIMARY_ROUTING_PROVIDER } from './routingConfig';
  *
  * The public endpoint rejects requests whose direct path exceeds 100 km
  * ("Path distance exceeds the max distance limit: 100000 meters"), and
- * multiple locations do not bypass it. Long journeys are therefore routed
- * leg by leg, with each leg split adaptively:
+ * multiple locations do not bypass it. When ROUTE_CHUNKING_ENABLED is true,
+ * long journeys are routed leg by leg, with each leg split adaptively:
  *
  * - The great-circle line to the leg destination is the coarse corridor.
  * - A probe point is placed along that corridor, but the accepted waypoint is
@@ -18,10 +18,16 @@ import { PRIMARY_ROUTING_PROVIDER } from './routingConfig';
  * - The next section starts from that exact returned boundary.
  * - Spacing adapts using measured road distance, not straight-line distance.
  * - A failed probe is shrunk and retried for that section only.
+ *
+ * NOTE: Route chunking is temporarily disabled (ROUTE_CHUNKING_ENABLED =
+ * false) while long journeys are evaluated as one continuous request. The
+ * sectioned implementation is kept intact below so it can be restored.
  */
 const VALHALLA_ROUTE_URL = 'https://valhalla1.openstreetmap.de/route';
 const VALHALLA_LOCATE_URL = 'https://valhalla1.openstreetmap.de/locate';
 const WALKING_COSTING = 'pedestrian';
+// Flip back to true to restore the 100 km sectioned routing implementation.
+const ROUTE_CHUNKING_ENABLED = false;
 const MAX_DIRECT_KM = 90;
 const MIN_PROBE_KM = 25;
 const TARGET_SECTION_KM = 100;
@@ -492,6 +498,115 @@ async function requestValhallaSection(from, to, { signal, costingOptions = null 
       sectionCache.set(cacheKey, result);
 
       return result;
+    }
+
+    lastFerryDirections = parsed.ferryDirections;
+    lastFerryResult = parsed;
+
+    if (exclusionRings.length >= MAX_EXCLUSION_RINGS) {
+      break;
+    }
+
+    const ring = exclusionRingForFerry(parsed.ferryDirections, parsed.coordinates);
+
+    if (!ring) {
+      if (attempt > 0) {
+        break;
+      }
+      continue;
+    }
+
+    exclusionRings.push(ring);
+  }
+
+  const error = routeError(
+    FERRY_UNAVAILABLE_MESSAGE,
+    'ERR_VALHALLA_FERRY_REQUIRED',
+  );
+  error.ferryDirections = lastFerryDirections;
+  error.ferryRoute = lastFerryResult;
+  throw error;
+}
+
+function buildWholeRouteBody(
+  stops,
+  { ferryCost = false, excludePolygons = [], costingOptions = null } = {},
+) {
+  const body = {
+    locations: stops.map((stop) => ({
+      lat: stop.latitude,
+      lon: stop.longitude,
+      type: 'break',
+    })),
+    costing: WALKING_COSTING,
+    costing_options: {
+      pedestrian: {
+        ...(costingOptions ?? {}),
+        use_ferry: 0.0,
+        ...(ferryCost ? { ferry_cost: FERRY_COST_PENALTY } : {}),
+      },
+    },
+    units: 'miles',
+    language: 'en-US',
+  };
+
+  if (excludePolygons.length > 0) {
+    body.exclude_polygons = excludePolygons;
+  }
+
+  return body;
+}
+
+/**
+ * Single-request path used while route chunking is disabled.
+ *
+ * Sends the start, every stop, and the destination to Valhalla in one request
+ * so the whole pedestrian route is calculated continuously. It deliberately
+ * does not fall back to the sectioned implementation when the request fails.
+ */
+async function requestValhallaWholeRoute(
+  stops,
+  { signal, costingOptions = null } = {},
+) {
+  const exclusionRings = [];
+  let lastFerryDirections = [];
+  let lastFerryResult = null;
+
+  for (let attempt = 0; attempt < MAX_FERRY_ATTEMPTS; attempt += 1) {
+    let payload;
+
+    try {
+      payload = await fetchValhalla(
+        VALHALLA_ROUTE_URL,
+        buildWholeRouteBody(stops, {
+          ferryCost: attempt > 0,
+          excludePolygons: exclusionRings,
+          costingOptions,
+        }),
+        { signal },
+      );
+    } catch (error) {
+      // Keep the ferry context when an exclusion retry dead-ends.
+      if (
+        attempt > 0 &&
+        lastFerryResult &&
+        ['ERR_VALHALLA_NO_ROUTE', 'ERR_VALHALLA_SNAP'].includes(error.code)
+      ) {
+        break;
+      }
+      throw error;
+    }
+
+    const parsed = parseSectionPayload(payload);
+
+    if (!parsed.hasFerry) {
+      return {
+        coordinates: parsed.coordinates,
+        distanceMiles: parsed.distanceMiles,
+        durationSeconds: parsed.durationSeconds,
+        directions: parsed.directions,
+        provider: 'valhalla',
+      };
     }
 
     lastFerryDirections = parsed.ferryDirections;
@@ -1482,21 +1597,35 @@ export async function getWalkingRoute(
   );
   const progress = {
     completed: 0,
-    total: Math.max(1, Math.ceil(totalDirectKm / MAX_DIRECT_KM)),
+    total: ROUTE_CHUNKING_ENABLED
+      ? Math.max(1, Math.ceil(totalDirectKm / MAX_DIRECT_KM))
+      : 1,
   };
   onProgress?.({ ...progress });
 
   const sectionEntries = [];
 
-  for (let index = 0; index < stops.length - 1; index += 1) {
-    const legSections = await routeLeg(stops[index], stops[index + 1], {
+  if (ROUTE_CHUNKING_ENABLED) {
+    for (let index = 0; index < stops.length - 1; index += 1) {
+      const legSections = await routeLeg(stops[index], stops[index + 1], {
+        signal,
+        progress,
+        onProgress,
+        costingOptions,
+        requireValhalla,
+      });
+      sectionEntries.push(...legSections);
+    }
+  } else {
+    // One continuous request for the whole route. A failure is surfaced to
+    // the caller instead of being retried as multiple connected sections.
+    const result = await requestValhallaWholeRoute(stops, {
       signal,
-      progress,
-      onProgress,
       costingOptions,
-      requireValhalla,
     });
-    sectionEntries.push(...legSections);
+    progress.completed = 1;
+    onProgress?.({ ...progress });
+    sectionEntries.push({ result, endsAtUserStop: true });
   }
 
   const assembled = assembleSections(sectionEntries);

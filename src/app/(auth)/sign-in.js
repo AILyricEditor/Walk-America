@@ -2,7 +2,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Button, FloatingInput, PasswordInput } from '../../components';
+import { FloatingInput } from '@/components/ui/floating-input';
+
+import { PasswordInput } from '../../components';
+import { StatefulButton } from '../../components/ui/stateful-button';
 import {
   AuthDivider,
   AuthLayout,
@@ -18,7 +21,6 @@ import {
   rememberEmail,
   savePendingVerification,
 } from '../../features/auth/storage';
-import { useAuthComponentColors } from '../../features/auth/useAuthComponentColors';
 import {
   normalizeEmail,
   validateEmail,
@@ -30,7 +32,6 @@ export default function SignInScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { theme } = useTheme();
-  const componentColors = useAuthComponentColors();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
@@ -80,7 +81,7 @@ export default function SignInScreen() {
     setFieldErrors({ email: emailError, password: passwordError });
 
     if (emailError || passwordError) {
-      return;
+      return new Error('Fix the highlighted fields.');
     }
 
     setLoading(true);
@@ -88,7 +89,8 @@ export default function SignInScreen() {
     try {
       await signInWithEmail({ email, password });
       await rememberEmail(email);
-      router.replace('/');
+      // Do not navigate home here: the root layout waits for the profile to
+      // load and sends the user to onboarding or home based on that state.
     } catch (signInError) {
       const message = getAuthErrorMessage(signInError);
       setError(message);
@@ -101,6 +103,8 @@ export default function SignInScreen() {
         await savePendingVerification(pendingVerification);
         setPending(pendingVerification);
       }
+
+      return signInError;
     } finally {
       setLoading(false);
     }
@@ -161,7 +165,6 @@ export default function SignInScreen() {
         autoComplete="email"
         textContentType="emailAddress"
         returnKeyType="next"
-        colors={componentColors}
       />
 
       <PasswordInput
@@ -176,7 +179,6 @@ export default function SignInScreen() {
         textContentType="password"
         returnKeyType="go"
         onSubmitEditing={handleSignIn}
-        colors={componentColors}
       />
 
       <View style={styles.inlineRow}>
@@ -188,12 +190,21 @@ export default function SignInScreen() {
 
       <AuthMessage>{error}</AuthMessage>
 
-      <Button
-        label="Sign in"
-        onPress={handleSignIn}
-        loading={loading}
-        fullWidth
-      />
+      <StatefulButton
+        loadingText="Signing in…"
+        successText="Signed in"
+        errorText="Try again"
+        block
+        onPress={async () => {
+          const failure = await handleSignIn();
+
+          if (failure) {
+            throw failure;
+          }
+        }}
+      >
+        Sign in
+      </StatefulButton>
 
       <AuthDivider />
 

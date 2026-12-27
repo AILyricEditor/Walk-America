@@ -24,12 +24,16 @@ expo-env.d.ts
 # local build / verification output
 .tmp-native-export/
 .tmp-web-verify/
+.tmp-*.log
 modules/health-connect/android/build/
 
 # debug
 npm-debug.*
 yarn-debug.*
 yarn-error.*
+
+# IDE
+.idea/
 
 # macOS
 .DS_Store

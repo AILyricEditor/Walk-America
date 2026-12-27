@@ -1,22 +1,9 @@
+import { formatDate } from '../../lib/dateFormat';
 import { METERS_PER_MILE } from '../saved-routes/savedRouteMapping';
 
 /** Formats a Supabase timestamp for route cards, or null when unavailable. */
 export function formatJourneyDate(value) {
-  if (!value) {
-    return null;
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  return formatDate(value);
 }
 
 /**

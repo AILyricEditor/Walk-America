@@ -1,23 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Tabs } from 'expo-router';
+import { Tabs, useSegments } from 'expo-router';
 import { Platform, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppDrawer } from '../../components/AppDrawer';
+import {
+  BOTTOM_NAV_SECTIONS,
+  getRouteKind,
+  ROUTE_KIND,
+} from '../../config/navigation';
 import { useTheme } from '../../providers/ThemeProvider';
-import { fontSizes, fontWeights } from '../../theme';
+import { useResponsive } from '../../responsive';
 
 // Content height of the tab bar; the bottom safe-area inset is added on top.
 const TAB_BAR_HEIGHT = 56;
+const TAB_BAR_HEIGHT_TABLET = 64;
 const ICON_SIZE = 22;
 
-const TAB_ICONS = {
-  index: { active: 'home', inactive: 'home-outline' },
-  map: { active: 'map', inactive: 'map-outline' },
-  progress: { active: 'stats-chart', inactive: 'stats-chart-outline' },
-  profile: { active: 'person', inactive: 'person-outline' },
-  settings: { active: 'settings', inactive: 'settings-outline' },
-};
+const TAB_ICONS = Object.fromEntries(
+  BOTTOM_NAV_SECTIONS.map((section) => [section.routeName, section.icon]),
+);
 
 function TabBarButton({ style, href, onPress, ...props }) {
   const { theme } = useTheme();
@@ -59,11 +60,11 @@ function TabBarButton({ style, href, onPress, ...props }) {
   );
 }
 
-function tabIcon(name) {
+function tabIcon(name, size = ICON_SIZE) {
   return ({ color, focused }) => (
     <Ionicons
       name={focused ? TAB_ICONS[name].active : TAB_ICONS[name].inactive}
-      size={ICON_SIZE}
+      size={size}
       color={color}
     />
   );
@@ -71,51 +72,64 @@ function tabIcon(name) {
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
+  const segments = useSegments();
   const { theme } = useTheme();
+  const responsive = useResponsive();
   const { colors } = theme;
+  // Only the four root pages use the tabs bar. Secondary pages (including
+  // nested stack pages such as Profile -> Privacy) use the shell bar, so the
+  // tabs bar must not stay in the accessibility tree underneath them.
+  const showTabBar = getRouteKind(segments) === ROUTE_KIND.ROOT;
+  const iconSize = responsive.isTabletUp ? 24 : ICON_SIZE;
+  const barHeight =
+    (responsive.isTabletUp ? TAB_BAR_HEIGHT_TABLET : TAB_BAR_HEIGHT) +
+    Math.min(24, Math.max(0, (responsive.fontScale ?? 1) - 1) * 24);
 
   return (
-    <AppDrawer>
-      <Tabs
-        screenOptions={{
-          headerShown: false,
-          // Without this the navigator's default light scene shows through
-          // while a tab mounts, which flashes white in dark mode.
-          sceneStyle: {
-            backgroundColor: colors.background,
-          },
-          tabBarButton: (props) => <TabBarButton {...props} />,
-          tabBarActiveTintColor: colors.primary,
-          tabBarInactiveTintColor: colors.textMuted,
-          tabBarHideOnKeyboard: true,
-          tabBarStyle: {
-            backgroundColor: colors.surface,
-            borderTopColor: colors.border,
-            borderTopWidth: StyleSheet.hairlineWidth,
-            height: TAB_BAR_HEIGHT + insets.bottom,
-            paddingTop: 6,
-            paddingBottom: insets.bottom > 0 ? insets.bottom : 8,
-          },
-          tabBarLabelStyle: {
-            fontSize: fontSizes.xs - 1,
-            fontWeight: fontWeights.medium,
-            letterSpacing: 0.2,
-          },
-          tabBarIconStyle: {
-            marginTop: 2,
-          },
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        // Without this the navigator's default light scene shows through
+        // while a tab mounts, which flashes white in dark mode.
+        sceneStyle: {
+          backgroundColor: colors.background,
+        },
+        tabBarButton: (props) => <TabBarButton {...props} />,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.textMuted,
+        tabBarShowLabel: false,
+        tabBarHideOnKeyboard: true,
+        tabBarStyle: {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          height: barHeight + insets.bottom,
+          paddingTop: 6,
+          paddingBottom: insets.bottom > 0 ? insets.bottom : 8,
+          ...(showTabBar ? {} : { display: 'none' }),
+        },
+        tabBarIconStyle: {
+          marginTop: 2,
+        },
+      }}
+    >
+      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: tabIcon('index', iconSize) }} />
+      <Tabs.Screen name="map" options={{ title: 'Map', tabBarIcon: tabIcon('map', iconSize) }} />
+      <Tabs.Screen
+        name="progress"
+        options={{ title: 'Progress', tabBarIcon: tabIcon('progress', iconSize) }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'Profile',
+          tabBarIcon: tabIcon('profile', iconSize),
+          // Always return to the Profile root instead of restoring a nested
+          // page (edit, privacy, settings, ...) from the stack.
+          popToTopOnBlur: true,
         }}
-      >
-        <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: tabIcon('index') }} />
-        <Tabs.Screen name="map" options={{ title: 'Map', tabBarIcon: tabIcon('map') }} />
-        <Tabs.Screen
-          name="progress"
-          options={{ title: 'Progress', tabBarIcon: tabIcon('progress') }}
-        />
-        <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: tabIcon('profile') }} />
-        <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: tabIcon('settings') }} />
-      </Tabs>
-    </AppDrawer>
+      />
+    </Tabs>
   );
 }
 

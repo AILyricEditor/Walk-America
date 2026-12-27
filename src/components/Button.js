@@ -3,6 +3,7 @@ import { Animated, ActivityIndicator, Pressable, StyleSheet, Text } from 'react-
 
 import { usePressScale } from '../hooks/usePressScale';
 import { useTheme } from '../providers/ThemeProvider';
+import { useResponsive } from '../responsive';
 import { spacing } from '../theme';
 
 /**
@@ -48,6 +49,9 @@ export function Button({
   label,
   icon,
   iconElement,
+  iconColor,
+  trailingIcon,
+  trailingIconStyle,
   onPress,
   disabled = false,
   loading = false,
@@ -55,11 +59,13 @@ export function Button({
   compact = false,
   accessibilityLabel,
   spinnerColor,
+  backgroundColor,
   style,
   textStyle,
 }) {
   const { theme } = useTheme();
   const { buttons, colors } = theme;
+  const responsive = useResponsive();
   const tokens = VARIANTS[variant] ?? VARIANTS.primary;
   const isDisabled = disabled || loading;
   const { scaleStyle, onPressIn, onPressOut } = usePressScale();
@@ -78,8 +84,12 @@ export function Button({
         onPressOut={onPressOut}
         style={({ pressed }) => [
           buttons.base,
+          { minHeight: responsive.touchTarget },
           buttons[tokens.surface],
+          backgroundColor ? { backgroundColor } : null,
           size === 'sm' && styles.small,
+          size === 'sm' && { minHeight: Math.max(44, responsive.touchTarget - 4) },
+          size === 'xs' && styles.xsmall,
           compact && styles.compact,
           isDisabled && buttons.disabled,
           pressed && styles.pressed,
@@ -93,12 +103,31 @@ export function Button({
         ) : iconElement ? (
           iconElement
         ) : icon ? (
-          <Ionicons name={icon} size={18} color={colors[tokens.icon]} />
+          <Ionicons
+            name={icon}
+            size={size === 'xs' ? 16 : 18}
+            color={iconColor ?? colors[tokens.icon]}
+          />
         ) : null}
         {!loading && label ? (
-          <Text style={[buttons[tokens.label], textStyle]} numberOfLines={1}>
+          <Text
+            style={[
+              buttons[tokens.label],
+              { fontSize: responsive.font(size === 'xs' ? 13 : 15), textAlign: 'center' },
+              textStyle,
+            ]}
+            numberOfLines={2}
+          >
             {label}
           </Text>
+        ) : null}
+        {!loading && trailingIcon ? (
+          <Ionicons
+            name={trailingIcon}
+            size={18}
+            color={iconColor ?? colors[tokens.icon]}
+            style={trailingIconStyle}
+          />
         ) : null}
       </Pressable>
     </Animated.View>
@@ -109,6 +138,12 @@ const styles = StyleSheet.create({
   small: {
     minHeight: 40,
     paddingHorizontal: spacing.md,
+  },
+  xsmall: {
+    minHeight: 36,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    gap: spacing.xs,
   },
   compact: {
     paddingHorizontal: 0,

@@ -148,10 +148,9 @@ export function useWalkingStats(today) {
     }
   }, [connecting]);
 
-  // The simulated source only applies when Health Connect is unavailable
-  // and the setting is on; a real connection always wins.
-  const simulateSteps =
-    simulateStepsEnabled && availability.status === AVAILABILITY.UNAVAILABLE;
+  // Simulation is an explicit source switch: while it is on, the app reads
+  // the simulated seven-day history instead of Health Connect.
+  const simulateSteps = simulateStepsEnabled;
   const canRead =
     simulateSteps ||
     (availability.status === AVAILABILITY.READY && permission === PERMISSION.GRANTED);

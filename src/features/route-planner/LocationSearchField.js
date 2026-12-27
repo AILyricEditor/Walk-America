@@ -7,11 +7,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
-import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { FloatingInput } from '@/components/ui/floating-input';
+
+import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
 import { fontSizes, fontWeights, radii, spacing } from '../../theme';
 import { useLocationSearch } from './useLocationSearch';
 
@@ -39,8 +40,8 @@ export function LocationSearchField({
   disabled = false,
 }) {
   const { theme } = useTheme();
-  const { colors, inputs, textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const { colors, textStyles } = theme;
+  const styles = useResponsiveThemedStyles(createStyles);
   const [query, setQuery] = useState(value ? value.name : '');
   const [isFocused, setIsFocused] = useState(false);
   const blurTimer = useRef(null);
@@ -106,40 +107,48 @@ export function LocationSearchField({
 
   return (
     <View style={[styles.field, isFocused && styles.fieldFocused]}>
-      <Text style={textStyles.label}>{label}</Text>
-
       <View>
-        <TextInput
+        <FloatingInput
+          floatingLabel={false}
+          label={label}
+          placeholder={placeholder}
           accessibilityLabel={accessibilityLabel}
           value={query}
           onChangeText={handleChangeText}
           onFocus={handleFocus}
           onBlur={handleBlur}
           editable={!disabled}
-          placeholder={placeholder}
           placeholderTextColor={colors.textMuted}
           autoCapitalize="words"
           autoCorrect={false}
           returnKeyType="search"
-          style={[inputs.base, styles.input, disabled && styles.disabled]}
+          right={
+            <View style={styles.inputIcons}>
+              {value ? (
+                <Ionicons
+                  name="checkmark-circle"
+                  size={18}
+                  color={colors.success}
+                />
+              ) : null}
+              {query.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Clear ${label.toLowerCase()}`}
+                  onPress={handleClear}
+                  disabled={disabled}
+                  hitSlop={8}
+                >
+                  <Ionicons
+                    name="close-circle"
+                    size={18}
+                    color={colors.textMuted}
+                  />
+                </Pressable>
+              ) : null}
+            </View>
+          }
         />
-
-        <View style={styles.inputIcons}>
-          {value ? (
-            <Ionicons name="checkmark-circle" size={18} color={colors.success} />
-          ) : null}
-          {query.length > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Clear ${label.toLowerCase()}`}
-              onPress={handleClear}
-              disabled={disabled}
-              hitSlop={8}
-            >
-              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-            </Pressable>
-          ) : null}
-        </View>
 
         {showDropdown ? (
           <View style={styles.dropdown}>
@@ -178,7 +187,7 @@ export function LocationSearchField({
                     pressed && styles.resultPressed,
                   ]}
                 >
-                  <Text style={styles.resultName} numberOfLines={1}>
+                  <Text style={styles.resultName} numberOfLines={2}>
                     {result.name}
                   </Text>
                   {result.description ? (
@@ -204,25 +213,15 @@ export function LocationSearchField({
   );
 }
 
-const createStyles = ({ colors }) =>
+const createStyles = ({ colors }, responsive) =>
   StyleSheet.create({
     field: {
-    gap: spacing.xs,
-  },
+      gap: spacing.xs,
+    },
   fieldFocused: {
     zIndex: 20,
   },
-  input: {
-    paddingRight: 64,
-  },
-  disabled: {
-    opacity: 0.6,
-  },
   inputIcons: {
-    position: 'absolute',
-    right: spacing.sm,
-    top: 0,
-    bottom: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
@@ -241,7 +240,7 @@ const createStyles = ({ colors }) =>
     zIndex: 20,
   },
   results: {
-    maxHeight: 240,
+    maxHeight: responsive.isLandscape ? 180 : 240,
   },
   stateRow: {
     flexDirection: 'row',
@@ -257,6 +256,8 @@ const createStyles = ({ colors }) =>
     color: colors.error,
   },
   result: {
+    minHeight: responsive.touchTarget,
+    justifyContent: 'center',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     gap: 2,
@@ -267,7 +268,7 @@ const createStyles = ({ colors }) =>
     backgroundColor: colors.surfaceInset,
   },
   resultName: {
-    fontSize: fontSizes.sm,
+    fontSize: responsive.font(fontSizes.sm),
     fontWeight: fontWeights.semibold,
     color: colors.text,
   },

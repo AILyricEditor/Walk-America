@@ -4,7 +4,7 @@ const AVATAR_BUCKET = 'avatars';
 const BASE64_CHARS =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
-function base64ToBytes(base64) {
+export function base64ToBytes(base64) {
   const clean = String(base64 ?? '').replace(/[^A-Za-z0-9+/]/g, '');
   const bytes = new Uint8Array(Math.floor((clean.length * 3) / 4));
   let buffer = 0;
@@ -31,7 +31,7 @@ function base64ToBytes(base64) {
   return bytes.slice(0, index);
 }
 
-function extensionFor(mimeType = 'image/jpeg') {
+export function extensionFor(mimeType = 'image/jpeg') {
   if (mimeType.includes('png')) {
     return 'png';
   }

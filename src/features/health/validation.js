@@ -62,6 +62,22 @@ export function toLocalDateString(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
+/**
+ * Local midnight for a Date or timestamp. Health Connect range reads use
+ * absolute instants, and this keeps "today" aligned with the local calendar
+ * day used by the daily step reads.
+ */
+export function startOfLocalDay(value = new Date()) {
+  const date = value instanceof Date ? value : new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    throw new RangeError('Expected a valid date.');
+  }
+
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+
 /** Offsets a YYYY-MM-DD date string by a number of calendar days. */
 export function shiftDateString(value, days) {
   const date = parseDateString(value);
@@ -84,6 +100,19 @@ export function normalizeStepCount(value) {
 
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
     throw new Error('Health Connect returned an invalid step count.');
+  }
+
+  return value;
+}
+
+/** Distance aggregates follow the same missing-is-not-zero rule as steps. */
+export function normalizeDistanceMeters(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new Error('Health Connect returned an invalid distance.');
   }
 
   return value;

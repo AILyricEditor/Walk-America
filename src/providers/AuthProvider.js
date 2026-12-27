@@ -12,12 +12,32 @@ import { AppState, Platform } from 'react-native';
 
 import { signInWithGoogle } from '../features/auth/googleAuth';
 import {
+  fetchIsAdmin,
   fetchOrCreateProfile,
   updateProfile,
 } from '../features/profile/profileApi';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const AuthContext = createContext(null);
+
+/**
+ * Auth/JWT failures from PostgREST (e.g. an expired or wrongly-signed stored
+ * token: "No suitable key or wrong key type", PGRST301/401). These mean the
+ * locally persisted session can never succeed, so it must be dropped instead
+ * of being treated as a signed-in user without a profile.
+ */
+function isAuthError(error) {
+  const status = error?.status ?? error?.statusCode;
+  const message = error?.message ?? '';
+
+  return (
+    status === 401 ||
+    error?.code === 'PGRST301' ||
+    /no suitable key|wrong key type|invalid jwt|jwt expired|signature.*invalid|unauthorized/i.test(
+      message,
+    )
+  );
+}
 
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient();
@@ -26,9 +46,12 @@ export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isAdminLoading, setIsAdminLoading] = useState(false);
   const lastUserId = useRef(null);
   const sessionRef = useRef(session);
   const profileRequest = useRef(0);
+  const adminRequest = useRef(0);
 
   sessionRef.current = session;
 
@@ -123,6 +146,14 @@ export function AuthProvider({ children }) {
         setProfileError(error);
       }
 
+      // The stored session's token is being rejected (expired/invalid key):
+      // clear it locally so routing sends the user to sign-in instead of
+      // treating them as signed-in-but-not-onboarded. Local scope only —
+      // the server would reject the sign-out call with the same token.
+      if (isAuthError(error)) {
+        supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      }
+
       return null;
     } finally {
       if (profileRequest.current === request) {
@@ -131,17 +162,57 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const refreshAdmin = useCallback(async () => {
+    const user = sessionRef.current?.user;
+
+    if (!user || !supabase) {
+      setIsAdmin(false);
+      setIsAdminLoading(false);
+      return false;
+    }
+
+    const request = adminRequest.current + 1;
+    adminRequest.current = request;
+    setIsAdminLoading(true);
+
+    try {
+      const nextIsAdmin = await fetchIsAdmin(user.id);
+
+      if (adminRequest.current === request) {
+        setIsAdmin(nextIsAdmin);
+        setIsAdminLoading(false);
+      }
+
+      return nextIsAdmin;
+    } catch (error) {
+      // A missing admins table or a failed read must not break sign-in.
+      if (adminRequest.current === request) {
+        setIsAdmin(false);
+        setIsAdminLoading(false);
+      }
+
+      return false;
+    }
+  }, []);
+
   useEffect(() => {
+    // Clear user-specific state before loading the new user's profile so a
+    // stale profile or error can never be treated as the active user's state.
+    profileRequest.current += 1;
+    adminRequest.current += 1;
+    setProfile(null);
+    setProfileError(null);
+    setProfileLoading(false);
+    setIsAdmin(false);
+    setIsAdminLoading(Boolean(session?.user?.id));
+
     if (!session?.user?.id) {
-      profileRequest.current += 1;
-      setProfile(null);
-      setProfileError(null);
-      setProfileLoading(false);
       return;
     }
 
     refreshProfile();
-  }, [session?.user?.id, refreshProfile]);
+    refreshAdmin();
+  }, [session?.user?.id, refreshProfile, refreshAdmin]);
 
   const saveProfile = useCallback(async updates => {
     const user = sessionRef.current?.user;
@@ -166,6 +237,9 @@ export function AuthProvider({ children }) {
       profile,
       profileLoading,
       profileError,
+      isAdmin,
+      isAdminLoading,
+      refreshAdmin,
       refreshProfile,
       saveProfile,
       isOnboarded: Boolean(profile?.onboarding_completed_at),
@@ -176,6 +250,9 @@ export function AuthProvider({ children }) {
       profile,
       profileLoading,
       profileError,
+      isAdmin,
+      isAdminLoading,
+      refreshAdmin,
       refreshProfile,
       saveProfile,
     ],

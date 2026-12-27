@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Button, PasswordInput } from '../../components';
+import { StatefulButton } from '../../components/ui/stateful-button';
 import {
   AuthLayout,
   AuthLink,
@@ -13,7 +14,6 @@ import {
   updatePassword,
 } from '../../features/auth/authApi';
 import { getAuthErrorMessage } from '../../features/auth/errors';
-import { useAuthComponentColors } from '../../features/auth/useAuthComponentColors';
 import {
   validatePassword,
   validatePasswordConfirmation,
@@ -22,7 +22,6 @@ import { spacing } from '../../theme';
 
 export default function ResetPasswordScreen() {
   const router = useRouter();
-  const componentColors = useAuthComponentColors();
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [error, setError] = useState(null);
@@ -51,7 +50,7 @@ export default function ResetPasswordScreen() {
     });
 
     if (passwordError || confirmationError) {
-      return;
+      return new Error('Fix the highlighted fields.');
     }
 
     setLoading(true);
@@ -66,6 +65,7 @@ export default function ResetPasswordScreen() {
       setSuccess(true);
     } catch (updateError) {
       setError(getAuthErrorMessage(updateError));
+      return updateError;
     } finally {
       setLoading(false);
     }
@@ -111,7 +111,6 @@ export default function ResetPasswordScreen() {
         showStrength={false}
         autoComplete="new-password"
         textContentType="newPassword"
-        colors={componentColors}
       />
 
       <View style={{ marginTop: spacing.sm }}>
@@ -128,18 +127,26 @@ export default function ResetPasswordScreen() {
           textContentType="newPassword"
           returnKeyType="go"
           onSubmitEditing={handleUpdate}
-          colors={componentColors}
         />
       </View>
 
       <AuthMessage>{error}</AuthMessage>
 
-      <Button
-        label="Update Password"
-        onPress={handleUpdate}
-        loading={loading}
-        fullWidth
-      />
+      <StatefulButton
+        loadingText="Updating…"
+        successText="Password updated"
+        errorText="Try again"
+        block
+        onPress={async () => {
+          const failure = await handleUpdate();
+
+          if (failure) {
+            throw failure;
+          }
+        }}
+      >
+        Update Password
+      </StatefulButton>
 
       <AuthLink
         label="Request a new recovery code"

@@ -112,14 +112,77 @@ export async function verifyRecoveryCode({ email, token }) {
   return data;
 }
 
-export async function updatePassword(password) {
-  const { data, error } = await requireClient().auth.updateUser({ password });
+export async function updatePassword(password, currentPassword) {
+  const attributes = { password };
+
+  // Only sent when the caller collected it; Supabase ignores it unless the
+  // project requires the current password for secure password changes.
+  if (currentPassword) {
+    attributes.current_password = currentPassword;
+  }
+
+  const { data, error } = await requireClient().auth.updateUser(attributes);
 
   if (error) {
     throw error;
   }
 
   return data;
+}
+
+/**
+ * Starts Supabase's email-change process. Supabase sends confirmation
+ * instructions to the new address (and to the current address when "Secure
+ * email change" is enabled) before the address is replaced.
+ */
+export async function updateEmail(email) {
+  const { data, error } = await requireClient().auth.updateUser({
+    email: normalizeEmail(email),
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return data;
+}
+
+/** Confirms a pending email change with the six-digit code from the email. */
+export async function verifyEmailChange({ email, token }) {
+  const { data, error } = await requireClient().auth.verifyOtp({
+    email: normalizeEmail(email),
+    token,
+    type: 'email_change',
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return data;
+}
+
+/** Resends the pending email-change confirmation. */
+export async function resendEmailChange(email) {
+  const { data, error } = await requireClient().auth.resend({
+    type: 'email_change',
+    email: normalizeEmail(email),
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return data;
+}
+
+/** Revokes every session for the account, including this device. */
+export async function signOutEverywhere() {
+  const { error } = await requireClient().auth.signOut({ scope: 'global' });
+
+  if (error) {
+    throw error;
+  }
 }
 
 export async function exchangeCodeForSession(code) {

@@ -15,6 +15,9 @@ const HealthSettingsContext = createContext(null);
 export function HealthSettingsProvider({ children }) {
   const { theme } = useTheme();
   const [simulateStepsEnabled, setSimulateStepsEnabledState] = useState(false);
+  // The floating +100 button is navigation-level UI state: it stays visible
+  // across screens for this app session, but is not persisted.
+  const [stepOverlayVisible, setStepOverlayVisibleState] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
@@ -44,9 +47,25 @@ export function HealthSettingsProvider({ children }) {
     AsyncStorage.setItem(STORAGE_KEY, enabled ? 'true' : 'false').catch(() => {});
   }, []);
 
+  const setStepOverlayVisible = useCallback((nextVisible) => {
+    setStepOverlayVisibleState(Boolean(nextVisible));
+  }, []);
+
   const value = useMemo(
-    () => ({ simulateStepsEnabled, setSimulateStepsEnabled, isLoaded }),
-    [simulateStepsEnabled, setSimulateStepsEnabled, isLoaded]
+    () => ({
+      simulateStepsEnabled,
+      setSimulateStepsEnabled,
+      stepOverlayVisible,
+      setStepOverlayVisible,
+      isLoaded,
+    }),
+    [
+      simulateStepsEnabled,
+      setSimulateStepsEnabled,
+      stepOverlayVisible,
+      setStepOverlayVisible,
+      isLoaded,
+    ]
   );
 
   if (!isLoaded) {

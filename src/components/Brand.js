@@ -44,6 +44,8 @@ const createStyles = () =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
+      flexShrink: 1,
+      minWidth: 0,
     },
     brandMark: {
       width: 42,
@@ -58,6 +60,8 @@ const createStyles = () =>
       borderRadius: 14,
     },
     brandText: {
+      flexShrink: 1,
+      minWidth: 0,
       gap: 1,
     },
     brandName: {

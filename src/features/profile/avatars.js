@@ -30,6 +30,31 @@ export const AVATAR_PRESETS = [
   { id: 'rain', label: 'Rain', icon: 'umbrella' },
   { id: 'snow', label: 'Snow', icon: 'snow' },
   { id: 'trophy', label: 'Trophy', icon: 'trophy' },
+  {
+    id: 'drums',
+    label: 'Drums',
+    icon: 'drum',
+    family: 'fontawesome6',
+  },
+  {
+    id: 'guitar',
+    label: 'Guitar',
+    icon: 'guitar',
+    family: 'fontawesome6',
+  },
+  {
+    id: 'mic',
+    label: 'Mic',
+    icon: 'microphone',
+    family: 'fontawesome6',
+  },
+  { id: 'piano', label: 'Piano', icon: 'piano', family: 'material' },
+  {
+    id: 'sax',
+    label: 'Sax',
+    icon: 'saxophone',
+    family: 'material',
+  },
 ];
 
 export function avatarPresetValue(id) {

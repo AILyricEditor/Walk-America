@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Badge, Card, ProgressBar } from '../../components';
-import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { useResponsiveThemedStyles, useTheme } from '../../providers/ThemeProvider';
 import { fontSizes, fontWeights, spacing } from '../../theme';
 import { formatDistanceMiles } from '../route-planner/routeFormatting';
 import { ACTIVE_ROUTE_STATUS } from './activeRouteMapping';
@@ -10,7 +10,7 @@ import { formatJourneyDate, getFinalProgress } from './journeyFormatting';
 export function FinishedRouteCard({ journey }) {
   const { theme } = useTheme();
   const { colors, textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
   const startedLabel = formatJourneyDate(journey.startedAt);
   const finishedLabel = formatJourneyDate(journey.completedAt);
   const finalProgress = getFinalProgress(journey);
@@ -20,10 +20,10 @@ export function FinishedRouteCard({ journey }) {
     <Card style={styles.card}>
       <View style={styles.cardHeader}>
         <View style={styles.cardTitleWrap}>
-          <Text style={styles.cardTitle} numberOfLines={1}>
+          <Text style={styles.cardTitle} numberOfLines={2}>
             {journey.name}
           </Text>
-          <Text style={textStyles.caption} numberOfLines={1}>
+          <Text style={textStyles.caption} numberOfLines={2}>
             {journey.startingLocation?.name ?? 'Unknown start'} →{' '}
             {journey.destinationLocation?.name ?? 'Unknown destination'}
           </Text>
@@ -101,36 +101,42 @@ export function FinishedRouteCard({ journey }) {
   );
 }
 
-const createStyles = ({ colors }) =>
+const createStyles = ({ colors }, responsive) =>
   StyleSheet.create({
     card: {
+      flexGrow: 1,
+      minWidth: 0,
       gap: spacing.sm,
     },
     cardHeader: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       alignItems: 'flex-start',
       justifyContent: 'space-between',
       gap: spacing.sm,
     },
     cardTitleWrap: {
       flex: 1,
+      minWidth: 160,
       gap: 2,
     },
     cardTitle: {
-      fontSize: fontSizes.lg,
+      fontSize: responsive.font(fontSizes.lg),
       fontWeight: fontWeights.bold,
       color: colors.text,
     },
     dateGrid: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: spacing.md,
     },
     dateItem: {
       flex: 1,
+      minWidth: 110,
       gap: 2,
     },
     dateValue: {
-      fontSize: fontSizes.sm,
+      fontSize: responsive.font(fontSizes.sm),
       fontWeight: fontWeights.medium,
       color: colors.text,
     },
@@ -149,6 +155,7 @@ const createStyles = ({ colors }) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      flexWrap: 'wrap',
       gap: spacing.sm,
     },
     finalStats: {
@@ -162,7 +169,7 @@ const createStyles = ({ colors }) =>
       gap: 2,
     },
     finalValue: {
-      fontSize: fontSizes.md,
+      fontSize: responsive.font(fontSizes.md),
       fontWeight: fontWeights.bold,
       color: colors.text,
     },

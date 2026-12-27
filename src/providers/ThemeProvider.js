@@ -9,6 +9,8 @@ import {
 } from 'react';
 import { View } from 'react-native';
 
+import { KitProvider } from '../lib/kit';
+import { useResponsive } from '../responsive';
 import { createTheme } from '../theme';
 
 const STORAGE_KEY = 'walk-america:theme-mode';
@@ -66,7 +68,27 @@ export function ThemeProvider({ children }) {
     return <View style={{ flex: 1, backgroundColor: theme.colors.background }} />;
   }
 
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={value}>
+      {/* ExpoKit components follow the app's saved light/dark mode, not the system one. */}
+      <KitProvider
+        scheme={mode}
+        accent={theme.colors.primary}
+        colors={{
+          light: {
+            primary: theme.colors.primary,
+            primaryForeground: theme.colors.onPrimary,
+          },
+          dark: {
+            primary: theme.colors.primary,
+            primaryForeground: theme.colors.onPrimary,
+          },
+        }}
+      >
+        {children}
+      </KitProvider>
+    </ThemeContext.Provider>
+  );
 }
 
 export function useTheme() {
@@ -83,4 +105,18 @@ export function useTheme() {
 export function useThemedStyles(factory) {
   const { theme } = useTheme();
   return useMemo(() => factory(theme), [factory, theme]);
+}
+
+/**
+ * Memoizes a StyleSheet factory against both the active theme and the current
+ * responsive values (breakpoint, width, content column, ...). Use this instead
+ * of inventing per-screen breakpoints.
+ */
+export function useResponsiveThemedStyles(factory) {
+  const { theme } = useTheme();
+  const responsive = useResponsive();
+  return useMemo(
+    () => factory(theme, responsive),
+    [factory, theme, responsive],
+  );
 }

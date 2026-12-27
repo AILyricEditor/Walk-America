@@ -1,10 +1,11 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button, Card, EmptyState, LoadingState } from '../../components';
-import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
 import { spacing } from '../../theme';
 import { WALKING_STATUS } from '../health/useWalkingStats';
 import { CurrentRouteCard } from './CurrentRouteCard';
+import { useRenameActiveRoute } from './useActiveRoutes';
 import { useAutoCompleteJourneys } from './useAutoCompleteJourneys';
 import { useJourneyProgress } from './useJourneyProgress';
 
@@ -21,10 +22,11 @@ export function CurrentRoutesSection({
   onRetry,
   onGiveUp,
   onOpenDetails,
+  onOpenMap,
 }) {
   const { theme } = useTheme();
   const { textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
   const progressEnabled = Boolean(userId) && journeys.length > 0;
   const progress = useJourneyProgress(journeys, { enabled: progressEnabled });
   const completion = useAutoCompleteJourneys({
@@ -33,6 +35,7 @@ export function CurrentRoutesSection({
     progressById: progress.progressById,
     enabled: progressEnabled,
   });
+  const renameMutation = useRenameActiveRoute(userId);
 
   if (isLoading) {
     return <LoadingState message="Loading current routes…" />;
@@ -134,6 +137,12 @@ export function CurrentRoutesSection({
         </Text>
       ) : null}
 
+      {renameMutation.isError ? (
+        <Text style={[textStyles.caption, styles.errorText]}>
+          {renameMutation.error.message}
+        </Text>
+      ) : null}
+
       <View style={styles.list}>
         {journeys.map((journey) => (
           <CurrentRouteCard
@@ -142,6 +151,10 @@ export function CurrentRoutesSection({
             progressState={progress.progressById[journey.id]}
             onGiveUp={() => onGiveUp(journey)}
             onOpenDetails={() => onOpenDetails(journey)}
+            onOpenMap={
+              onOpenMap ? () => onOpenMap(journey) : undefined
+            }
+            onRename={(id, name) => renameMutation.mutateAsync({ id, name })}
           />
         ))}
       </View>
@@ -149,12 +162,16 @@ export function CurrentRoutesSection({
   );
 }
 
-const createStyles = ({ colors }) =>
+const createStyles = ({ colors }, responsive) =>
   StyleSheet.create({
     container: {
       gap: spacing.md,
     },
     list: {
+      flexDirection: responsive.isTabletUp ? 'row' : 'column',
+      flexWrap: 'wrap',
+      // Cards keep their own height; an expanded card never stretches its row.
+      alignItems: 'flex-start',
       gap: spacing.md,
     },
     stateCard: {

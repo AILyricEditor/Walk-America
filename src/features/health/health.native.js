@@ -1,6 +1,7 @@
 import HealthConnect from '../../../modules/health-connect';
 import {
   assertValidDateString,
+  normalizeDistanceMeters,
   normalizeStepCount,
   toIsoTimestamp,
 } from './validation';
@@ -36,6 +37,14 @@ export async function requestStepsPermission() {
   return { granted };
 }
 
+/**
+ * Opens Health Connect's permission settings, falling back to the app's
+ * Android settings page. Returns which screen was opened.
+ */
+export async function openHealthConnectSettings() {
+  return HealthConnect.openSettings();
+}
+
 export async function readDailySteps(date) {
   assertValidDateString(date);
 
@@ -45,6 +54,49 @@ export async function readDailySteps(date) {
     date: result.date,
     steps: normalizeStepCount(result.steps),
   };
+}
+
+/**
+ * Daily step totals for an inclusive local-date range, oldest first — the
+ * step history. The native module aggregates the whole range in one call;
+ * builds without that reader fall back to one `readDailySteps` per day.
+ */
+export async function readDailyStepHistory(startDate, endDate) {
+  assertValidDateString(startDate);
+  assertValidDateString(endDate);
+
+  if (startDate > endDate) {
+    throw new RangeError('Start date must not be after end date.');
+  }
+
+  if (typeof HealthConnect.readStepHistory === 'function') {
+    const result = await HealthConnect.readStepHistory(startDate, endDate);
+
+    return result.map((day) => ({
+      date: day.date,
+      steps: normalizeStepCount(day.steps),
+    }));
+  }
+
+  const days = [];
+  let date = startDate;
+
+  // Per-day fallback for older native builds: walk the range one calendar
+  // day at a time using the same toLocalDateString-based arithmetic as the
+  // JS history callers.
+  const cursor = new Date(`${startDate}T00:00:00`);
+  const last = new Date(`${endDate}T00:00:00`);
+
+  while (cursor.getTime() <= last.getTime()) {
+    const year = cursor.getFullYear();
+    const month = String(cursor.getMonth() + 1).padStart(2, '0');
+    const day = String(cursor.getDate()).padStart(2, '0');
+    date = `${year}-${month}-${day}`;
+    days.push(await readDailySteps(date));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  return days;
 }
 
 /**
@@ -65,5 +117,33 @@ export async function readStepsBetween(startTime, endTime) {
     startTime: result.startTime,
     endTime: result.endTime,
     steps: normalizeStepCount(result.steps),
+  };
+}
+
+/**
+ * Distance aggregated by Health Connect between two absolute instants.
+ *
+ * Distance is an optional enhancement: when the installed native module does
+ * not expose a distance reader, this returns null so callers fall back to the
+ * existing step-to-distance conversion. No new permission is requested here.
+ */
+export async function readDistanceBetween(startTime, endTime) {
+  const start = toIsoTimestamp(startTime);
+  const end = toIsoTimestamp(endTime);
+
+  if (new Date(end).getTime() <= new Date(start).getTime()) {
+    throw new RangeError('End time must be after start time.');
+  }
+
+  if (typeof HealthConnect.readDistanceBetween !== 'function') {
+    return null;
+  }
+
+  const result = await HealthConnect.readDistanceBetween(start, end);
+
+  return {
+    startTime: result.startTime,
+    endTime: result.endTime,
+    meters: normalizeDistanceMeters(result.meters),
   };
 }

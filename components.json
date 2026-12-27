@@ -13,23 +13,47 @@
   },
   "installed": {
     "drawer": {
-      "version": "0.6.0",
+      "version": "0.8.0",
       "kitVersion": 6
     },
     "progress-steps": {
-      "version": "0.7.0",
+      "version": "0.8.0",
       "kitVersion": 6
     },
     "skeleton": {
+      "version": "0.8.0",
+      "kitVersion": 6
+    },
+    "bottom-sheet": {
       "version": "0.7.0",
+      "kitVersion": 6
+    },
+    "stateful-button": {
+      "version": "0.7.0",
+      "kitVersion": 6
+    },
+    "switch": {
+      "version": "0.7.0",
+      "kitVersion": 6
+    },
+    "floating-input": {
+      "version": "0.7.0",
+      "kitVersion": 6
+    },
+    "toast": {
+      "version": "0.8.1",
       "kitVersion": 6
     }
   },
   "files": {
-    "src/components/ui/drawer.js": "dc273a8b666d70cd31390b8c5093747061582a916de4c6970fd0bacaa08e4ba2",
-    "src/lib/kit.js": "39c42ff0b7039fe9aba81f9bf230df81f26a9ec2eb2287337625adc71561a334",
-    "src/components/ui/progress-steps.js": "924f9917a9adb3ecaedb178b83632f61d222b753523a3956ddc05edf97b92db4",
-    "src/components/ui/skeleton.tsx": "a6b5ef43ab79bde7fcf1f3ba3c447c9c5e94de068dd2481589ddaa96eaf83bf5",
-    "src/lib/kit.tsx": "39c42ff0b7039fe9aba81f9bf230df81f26a9ec2eb2287337625adc71561a334"
+    "src/components/ui/drawer.tsx": "704018e5bba5321f65acc291b62bf0db0673b34cfe887366ee193c5f693314e7",
+    "src/components/ui/progress-steps.tsx": "95597189bbc7962fe22f00ff9eb4e09873d690012959deec0b682afc0be3a48d",
+    "src/components/ui/skeleton.tsx": "40b913bfd04af094e5eaab89c0132c09f7940febd9e26bf6bafe28b301aaf537",
+    "src/components/ui/bottom-sheet.tsx": "4ac08d61643132e49e0bae67fde36111fce8b677f3a5672e43b5e00c8ec7c168",
+    "src/components/ui/stateful-button.tsx": "9f6543eb629f3a9cf84d616d0cb25d31a36de5fbada988f119a84b494fe24843",
+    "src/components/ui/switch.tsx": "88611ae4d875f75d60d8d7decb18bff8d14f14f99f6f8441d131d5be09cb4480",
+    "src/components/ui/floating-input.tsx": "f69ca11c65bdefa09f2e5ecb8bbdf12551da41a42d093f898ee053f6c9b4bec3",
+    "src/lib/kit.tsx": "39c42ff0b7039fe9aba81f9bf230df81f26a9ec2eb2287337625adc71561a334",
+    "src/components/ui/toast.tsx": "77aebe9edf618e3712003d131be227d200ae179e7dade93a5b0e20658e4f1300"
   }
 }

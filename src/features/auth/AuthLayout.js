@@ -1,18 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Brand } from '../../components/Brand';
-import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { HeaderBackButton } from '../../components/HeaderBackButton';
+import {
+  useResponsiveThemedStyles,
+  useTheme,
+} from '../../providers/ThemeProvider';
+import { useResponsive } from '../../responsive';
 import { fontSizes, fontWeights, spacing } from '../../theme';
 
 /**
@@ -30,18 +33,18 @@ export function AuthLayout({
 }) {
   const { theme } = useTheme();
   const { colors } = theme;
-  const styles = useThemedStyles(createStyles);
-  const { width } = useWindowDimensions();
-  const isWide = width >= 900;
+  const responsive = useResponsive();
+  const styles = useResponsiveThemedStyles(createStyles);
+  const isWide = responsive.isLargeTablet && responsive.height >= 520;
 
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
         style={styles.flex}
       >
         <ScrollView
-          contentContainerStyle={[styles.scroll, isWide && styles.scrollWide]}
+          contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -104,21 +107,7 @@ export function AuthLayout({
                 ]}
               >
                 {onBack ? (
-                  <Pressable
-                    onPress={onBack}
-                    accessibilityRole="button"
-                    accessibilityLabel="Go back"
-                    style={({ pressed }) => [
-                      styles.back,
-                      {
-                        borderColor: colors.border,
-                        backgroundColor: colors.surfaceElevated,
-                      },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Ionicons name="arrow-back" size={18} color={colors.primary} />
-                  </Pressable>
+                  <HeaderBackButton onPress={onBack} style={styles.back} />
                 ) : null}
 
                 <View style={styles.heading}>
@@ -146,7 +135,7 @@ export function AuthLayout({
 
 export function AuthDivider({ label = 'or continue with' }) {
   const { theme } = useTheme();
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
 
   return (
     <View style={styles.dividerRow}>
@@ -165,7 +154,7 @@ export function AuthDivider({ label = 'or continue with' }) {
 
 export function AuthLink({ label, onPress, disabled = false, style }) {
   const { theme } = useTheme();
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
 
   return (
     <Pressable
@@ -173,6 +162,7 @@ export function AuthLink({ label, onPress, disabled = false, style }) {
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       disabled={disabled}
+      hitSlop={8}
       onPress={onPress}
       style={({ pressed }) => [
         pressed && !disabled && styles.pressed,
@@ -198,7 +188,7 @@ export function AuthLink({ label, onPress, disabled = false, style }) {
 export function AuthMessage({ tone = 'error', children }) {
   const { theme } = useTheme();
   const { colors } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
 
   if (!children) {
     return null;
@@ -236,7 +226,7 @@ export function AuthMessage({ tone = 'error', children }) {
   );
 }
 
-const createStyles = ({ colors }) =>
+const createStyles = ({ colors }, responsive) =>
   StyleSheet.create({
     safe: {
       flex: 1,
@@ -248,33 +238,31 @@ const createStyles = ({ colors }) =>
     scroll: {
       flexGrow: 1,
       justifyContent: 'center',
-      padding: spacing.lg,
-    },
-    scrollWide: {
-      paddingVertical: spacing.xxl,
+      paddingHorizontal: responsive.gutter,
+      paddingVertical: responsive.isLandscape ? spacing.lg : spacing.xl,
     },
     shell: {
       width: '100%',
-      maxWidth: 460,
+      maxWidth: Math.min(460, responsive.contentWidth),
       alignSelf: 'center',
-      gap: spacing.lg,
+      gap: responsive.sectionGap,
     },
     shellWide: {
-      maxWidth: 1080,
+      maxWidth: Math.min(1080, responsive.width - responsive.gutter * 2),
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: spacing.xxl,
+      gap: responsive.sectionGap,
     },
     formColumn: {
       width: '100%',
-      maxWidth: 460,
+      maxWidth: responsive.formWidth,
       alignSelf: 'center',
     },
     formColumnWide: {
       flexGrow: 0,
       flexShrink: 1,
-      flexBasis: 460,
+      flexBasis: responsive.formWidth,
     },
     brandWrap: {
       alignItems: 'center',
@@ -290,14 +278,14 @@ const createStyles = ({ colors }) =>
       gap: spacing.md,
     },
     heroTitle: {
-      fontSize: 40,
-      lineHeight: 46,
+      fontSize: responsive.font(40),
+      lineHeight: responsive.font(46),
       fontWeight: fontWeights.bold,
       letterSpacing: -1,
     },
     heroDescription: {
-      fontSize: fontSizes.lg,
-      lineHeight: 26,
+      fontSize: responsive.font(fontSizes.lg),
+      lineHeight: responsive.font(26),
     },
     heroPoints: {
       marginTop: spacing.sm,
@@ -321,37 +309,31 @@ const createStyles = ({ colors }) =>
     },
     card: {
       width: '100%',
-      maxWidth: 460,
+      maxWidth: responsive.formWidth,
       alignSelf: 'center',
       borderWidth: 1,
       borderRadius: 20,
-      padding: spacing.lg,
-      gap: spacing.md,
+      padding: responsive.isCompact ? spacing.md : spacing.lg,
+      gap: responsive.cardGap,
     },
     back: {
-      width: 38,
-      height: 38,
-      borderRadius: 19,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 1,
       alignSelf: 'flex-start',
     },
     heading: {
       gap: spacing.xs,
     },
     title: {
-      fontSize: 24,
-      lineHeight: 30,
+      fontSize: responsive.font(24),
+      lineHeight: responsive.font(30),
       fontWeight: fontWeights.bold,
       letterSpacing: -0.4,
     },
     subtitle: {
-      fontSize: fontSizes.sm,
-      lineHeight: 20,
+      fontSize: responsive.font(fontSizes.sm),
+      lineHeight: responsive.font(20),
     },
     body: {
-      gap: spacing.md,
+      gap: responsive.cardGap,
     },
     footer: {
       alignItems: 'center',
@@ -386,8 +368,5 @@ const createStyles = ({ colors }) =>
       flex: 1,
       fontSize: fontSizes.sm,
       lineHeight: 20,
-    },
-    pressed: {
-      opacity: 0.75,
     },
   });

@@ -35,3 +35,14 @@ export function stepGoalProgress(steps) {
 export function formatMiles(miles) {
   return `${miles.toFixed(1)} mi`;
 }
+
+/** Thousands-separated step count, or -- when the value is missing. */
+export function formatStepCount(steps) {
+  if (!Number.isFinite(Number(steps))) {
+    return '--';
+  }
+
+  return Math.round(Number(steps))
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}

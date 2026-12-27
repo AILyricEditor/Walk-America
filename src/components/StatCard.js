@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useTheme, useThemedStyles } from '../providers/ThemeProvider';
+import { useResponsive } from '../responsive';
 import { fontSizes, fontWeights, spacing } from '../theme';
 
 /**
@@ -12,10 +13,20 @@ export function StatCard({ icon, label, value, accent = 'primary' }) {
   const { theme } = useTheme();
   const { colors, surfaces, textStyles } = theme;
   const styles = useThemedStyles(createStyles);
+  const responsive = useResponsive();
   const isHighlight = accent === 'highlight' || accent === 'secondary';
 
   return (
-    <View style={[surfaces.card, styles.card]}>
+    <View
+      style={[
+        surfaces.card,
+        styles.card,
+        {
+          flexBasis: `${Math.floor(100 / responsive.statColumns)}%`,
+          padding: responsive.cardPadding,
+        },
+      ]}
+    >
       <View style={[styles.iconBadge, { backgroundColor: colors.surfaceInset }]}>
         <Ionicons
           name={icon}
@@ -23,7 +34,9 @@ export function StatCard({ icon, label, value, accent = 'primary' }) {
           color={isHighlight ? colors.primaryHighlight : colors.primary}
         />
       </View>
-      <Text style={styles.value}>{value}</Text>
+      <Text style={[styles.value, { fontSize: responsive.font(fontSizes.xl) }]}>
+        {value}
+      </Text>
       <Text style={textStyles.caption}>{label}</Text>
     </View>
   );

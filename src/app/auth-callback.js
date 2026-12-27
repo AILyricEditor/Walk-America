@@ -51,7 +51,7 @@ export default function AuthCallbackScreen() {
     exchangeCodeForSession(code)
       .then(() => {
         setStatus('success');
-        router.replace('/');
+        // The root layout redirects once the profile and onboarding state load.
       })
       .catch(exchangeError => {
         setError(getAuthErrorMessage(exchangeError));
@@ -86,16 +86,12 @@ export default function AuthCallbackScreen() {
 
       {status === 'error' ? <AuthMessage>{error}</AuthMessage> : null}
 
-      {status !== 'loading' ? (
-        <>
-          <Button
-            label={status === 'error' ? 'Back to sign in' : 'Continue'}
-            onPress={() =>
-              router.replace(status === 'error' ? '/sign-in' : '/')
-            }
-            fullWidth
-          />
-        </>
+      {status !== 'loading' && status !== 'success' ? (
+        <Button
+          label="Back to sign in"
+          onPress={() => router.replace('/sign-in')}
+          fullWidth
+        />
       ) : null}
     </AuthLayout>
   );

@@ -2,7 +2,10 @@ import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Button, FloatingInput, OtpInput } from '../../components';
+import { FloatingInput } from '@/components/ui/floating-input';
+
+import { OtpInput } from '../../components';
+import { StatefulButton } from '../../components/ui/stateful-button';
 import {
   AuthLayout,
   AuthLink,
@@ -13,7 +16,6 @@ import {
   verifyRecoveryCode,
 } from '../../features/auth/authApi';
 import { getAuthErrorMessage } from '../../features/auth/errors';
-import { useAuthComponentColors } from '../../features/auth/useAuthComponentColors';
 import { useResendCountdown } from '../../features/auth/useResendCountdown';
 import {
   normalizeEmail,
@@ -30,7 +32,6 @@ const GENERIC_MESSAGE =
 export default function ForgotPasswordScreen() {
   const router = useRouter();
   const { theme } = useTheme();
-  const componentColors = useAuthComponentColors();
   const [phase, setPhase] = useState('request');
   const [email, setEmail] = useState('');
   const [submittedEmail, setSubmittedEmail] = useState('');
@@ -53,7 +54,7 @@ export default function ForgotPasswordScreen() {
 
     if (emailError) {
       setError(emailError);
-      return;
+      return new Error(emailError);
     }
 
     setLoading(true);
@@ -68,6 +69,7 @@ export default function ForgotPasswordScreen() {
       restart();
     } catch (requestError) {
       setError(getAuthErrorMessage(requestError));
+      return requestError;
     } finally {
       setLoading(false);
     }
@@ -101,6 +103,8 @@ export default function ForgotPasswordScreen() {
         setError(getAuthErrorMessage(verifyError));
         setCode('');
       }
+
+      return verifyError;
     } finally {
       inFlightRef.current = false;
 
@@ -152,17 +156,25 @@ export default function ForgotPasswordScreen() {
             textContentType="emailAddress"
             returnKeyType="go"
             onSubmitEditing={handleRequest}
-            colors={componentColors}
           />
 
           <AuthMessage>{error}</AuthMessage>
 
-          <Button
-            label="Send Recovery Code"
-            onPress={handleRequest}
-            loading={loading}
-            fullWidth
-          />
+          <StatefulButton
+            loadingText="Sending…"
+            successText="Code sent"
+            errorText="Try again"
+            block
+            onPress={async () => {
+              const failure = await handleRequest();
+
+              if (failure) {
+                throw failure;
+              }
+            }}
+          >
+            Send Recovery Code
+          </StatefulButton>
 
           <AuthLink
             label="Back to sign in"
@@ -183,18 +195,26 @@ export default function ForgotPasswordScreen() {
             onComplete={handleVerify}
             disabled={verifying}
             autoFocus
-            colors={componentColors}
           />
 
           <AuthMessage>{error}</AuthMessage>
 
-          <Button
-            label="Verify Code"
-            onPress={() => handleVerify(code)}
-            loading={verifying}
+          <StatefulButton
+            loadingText="Checking code…"
+            successText="Code verified"
+            errorText="Try again"
+            block
             disabled={code.length !== CODE_LENGTH}
-            fullWidth
-          />
+            onPress={async () => {
+              const failure = await handleVerify(code);
+
+              if (failure) {
+                throw failure;
+              }
+            }}
+          >
+            Verify Code
+          </StatefulButton>
 
           <View style={styles.row}>
             <Text style={{ color: theme.colors.textMuted }}>

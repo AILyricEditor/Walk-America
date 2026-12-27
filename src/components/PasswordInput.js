@@ -2,25 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { inputWebReset } from '../theme';
-import FloatingInput from './FloatingInput';
+import { FloatingInput } from '@/components/ui/floating-input';
 
-const COLORS = {
-  accent: '#5B9BFF',
-  foreground: '#F5F7FA',
-  muted: '#9299A5',
-  border: '#343B46',
-  card: '#202630',
-  error: '#F16B70',
-  success: '#65C995',
-};
+import { useTheme } from '../providers/ThemeProvider';
+import { inputWebReset } from '../theme';
 
 /**
- * Password field built on FloatingInput, with a visibility toggle, optional
- * live strength rules, and an optional confirmation mode (`confirmOf`).
- *
- * `colors` lets a screen map the field onto the app theme. Every key is
- * optional and falls back to the original palette.
+ * Password field built on the ExpoKit FloatingInput, with a visibility toggle,
+ * optional live strength rules, and an optional confirmation mode (`confirmOf`).
  */
 export default function PasswordInput({
   label = 'Password',
@@ -30,14 +19,14 @@ export default function PasswordInput({
   showStrength = true,
   confirmOf,
   error = false,
-  colors: colorOverrides,
   editable = true,
   autoComplete,
   textContentType,
   returnKeyType,
   onSubmitEditing,
 }) {
-  const palette = { ...COLORS, ...colorOverrides };
+  const { theme } = useTheme();
+  const { colors } = theme;
   const hasError = Boolean(error);
   const [visible, setVisible] = useState(false);
 
@@ -109,8 +98,7 @@ export default function PasswordInput({
               : 'Check this field.'
             : undefined
         }
-        colors={palette}
-        rightElement={
+        right={
           <Pressable
             onPress={() => setVisible(!visible)}
             accessibilityRole="button"
@@ -121,7 +109,7 @@ export default function PasswordInput({
             <Ionicons
               name={visible ? 'eye-off-outline' : 'eye-outline'}
               size={20}
-              color={hasError ? palette.error : palette.accent}
+              color={hasError ? colors.error : colors.primary}
             />
           </Pressable>
         }
@@ -140,15 +128,15 @@ export default function PasswordInput({
                       {
                         backgroundColor:
                           index < strength
-                            ? palette.success
-                            : palette.border,
+                            ? colors.success
+                            : colors.border,
                       },
                     ]}
                   />
                 ))}
               </View>
 
-              <Text style={[styles.helperText, { color: palette.muted }]}>
+              <Text style={[styles.helperText, { color: colors.textMuted }]}>
                 Password strength: {strengthLabel}
               </Text>
             </>
@@ -160,7 +148,7 @@ export default function PasswordInput({
                 key={rule.label}
                 style={{
                   fontSize: 12,
-                  color: rule.valid ? palette.success : palette.muted,
+                  color: rule.valid ? colors.success : colors.textMuted,
                 }}
               >
                 {rule.valid ? '✓' : '○'} {rule.label}
@@ -171,7 +159,7 @@ export default function PasswordInput({
 
       {confirming && value.length > 0 && !hasError &&
         (matches ? (
-          <Text style={{ color: palette.success, fontSize: 12 }}>
+          <Text style={{ color: colors.success, fontSize: 12 }}>
             Passwords match
           </Text>
         ) : (
@@ -179,9 +167,9 @@ export default function PasswordInput({
             <Ionicons
               name="alert-circle"
               size={14}
-              color={palette.error}
+              color={colors.error}
             />
-            <Text style={[styles.errorText, { color: palette.error }]}>
+            <Text style={[styles.errorText, { color: colors.error }]}>
               Passwords do not match
             </Text>
           </View>

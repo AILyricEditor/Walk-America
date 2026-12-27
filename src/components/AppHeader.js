@@ -1,124 +1,93 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { forwardRef } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { ProfileAvatar } from '../features/profile/ProfileAvatar';
 import { useAuth } from '../providers/AuthProvider';
-import { useTheme } from '../providers/ThemeProvider';
-import { fontSizes, fontWeights, spacing } from '../theme';
-import { DrawerMenuButton } from './AppDrawer';
+import { useResponsiveThemedStyles } from '../providers/ThemeProvider';
+import { useResponsive } from '../responsive';
+import { spacing } from '../theme';
+import { HeaderNavPill } from './HeaderNavPill';
 
 /**
- * Shared top bar for tab screens: hamburger menu on the left, optional back
- * button and actions, and the signed-in user's avatar on the right.
+ * Shared top bar for app screens: a combined back/drawer navigation pill on
+ * the left, optional actions, and the signed-in user's avatar on the right.
+ * `showAvatar` lets screens that already present the profile hide it.
  */
-export function AppHeader({ onBack, actions, style }) {
+function AppHeaderInner({ onBack, beforeBack, actions, style, showAvatar = true, showMenu = true }, ref) {
   const router = useRouter();
-  const { user } = useAuth();
-  const { theme } = useTheme();
-  const { colors } = theme;
+  const { user, profile } = useAuth();
+  const responsive = useResponsive();
+  const styles = useResponsiveThemedStyles(createStyles);
 
   const name =
+    profile?.display_name ||
     user?.user_metadata?.full_name ||
     user?.user_metadata?.name ||
     user?.email ||
-    null;
-  const initial = name ? name.trim().charAt(0).toUpperCase() : null;
+    '';
 
   return (
     <View style={[styles.header, style]}>
       <View style={styles.left}>
-        {onBack ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={onBack}
-            style={({ pressed }) => [
-              styles.iconButton,
-              { borderColor: colors.border, backgroundColor: colors.surface },
-              pressed && styles.pressed,
-            ]}
-          >
-            <Ionicons name="arrow-back" size={20} color={colors.primary} />
-          </Pressable>
-        ) : null}
-        <DrawerMenuButton size={26} style={styles.menuButton} />
+        <HeaderNavPill ref={ref} onBack={onBack} beforeBack={beforeBack} showMenu={showMenu} />
       </View>
 
       <View style={styles.right}>
         {actions}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open profile"
-          onPress={() => router.navigate('/profile')}
-          style={({ pressed }) => [
-            styles.avatar,
-            {
-              backgroundColor: colors.surfaceInset,
-              borderColor: colors.border,
-            },
-            pressed && styles.pressed,
-          ]}
-        >
-          {initial ? (
-            <Text style={[styles.avatarText, { color: colors.primary }]}>
-              {initial}
-            </Text>
-          ) : (
-            <Ionicons name="person-outline" size={20} color={colors.primary} />
-          )}
-        </Pressable>
+        {showAvatar ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open profile"
+            onPress={() => router.navigate('/profile')}
+            style={({ pressed }) => [
+              styles.avatar,
+              pressed && styles.pressed,
+            ]}
+          >
+            <ProfileAvatar
+              avatar={profile?.avatar_url}
+              name={name}
+              size={responsive.touchTarget}
+            />
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  left: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  right: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  menuButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'transparent',
-    borderWidth: 0,
-    borderColor: 'transparent',
-  },
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  avatarText: {
-    fontSize: fontSizes.lg,
-    fontWeight: fontWeights.bold,
-  },
-  pressed: {
-    opacity: 0.8,
-  },
-});
+export const AppHeader = forwardRef(AppHeaderInner);
+
+const createStyles = (_, responsive) =>
+  StyleSheet.create({
+    header: {
+      minHeight: responsive.touchTarget,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: responsive.isCompact ? spacing.sm : spacing.md,
+    },
+    left: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    right: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    avatar: {
+      width: responsive.touchTarget,
+      height: responsive.touchTarget,
+      borderRadius: responsive.touchTarget / 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+      boxShadow: '0px 4px 16px rgba(0, 0, 0, 0.5)',
+    },
+    pressed: {
+      opacity: 0.8,
+    },
+  });
+

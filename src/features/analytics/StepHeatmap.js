@@ -1,7 +1,8 @@
 import { useMemo, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
+import { useResponsive } from '../../responsive';
 import { fontSizes, fontWeights, spacing } from '../../theme';
 import {
   DAY_STATUS,
@@ -23,7 +24,6 @@ import {
 
 const CELL_SIZE = 13;
 const CELL_GAP = 3;
-const COLUMN_WIDTH = CELL_SIZE + CELL_GAP;
 const SIDEBAR_WIDTH = 30;
 const MONTH_ROW_HEIGHT = 16;
 
@@ -83,7 +83,7 @@ function cellAccessibilityLabel(day, goal) {
 }
 
 function HeatmapLegend({ shades, noDataColor }) {
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
 
   return (
     <View style={styles.legend}>
@@ -111,11 +111,15 @@ function HeatmapLegend({ shades, noDataColor }) {
 
 export function StepHeatmap({ days, goal, selectedDate, onSelectDay }) {
   const { theme } = useTheme();
-  const styles = useThemedStyles(createStyles);
+  const responsive = useResponsive();
+  const styles = useResponsiveThemedStyles(createStyles);
   const shades = getCompletionShades(theme.mode);
   const noDataColor = getNoDataColor(theme.mode);
   const scrollRef = useRef(null);
   const hasAutoScrolled = useRef(false);
+  const columnWidth =
+    (responsive.isTabletUp ? 16 : responsive.isCompact ? 12 : CELL_SIZE) +
+    CELL_GAP;
 
   const columns = useMemo(() => buildWeekColumns(days), [days]);
   const monthSegments = useMemo(() => buildMonthSegments(columns), [columns]);
@@ -157,7 +161,7 @@ export function StepHeatmap({ days, goal, selectedDate, onSelectDay }) {
                 <Text
                   key={`${segment.month}-${segment.start}`}
                   numberOfLines={1}
-                  style={[styles.monthLabel, { width: segment.weeks * COLUMN_WIDTH }]}
+                  style={[styles.monthLabel, { width: segment.weeks * columnWidth }]}
                 >
                   {formatMonthLabel(segment.month)}
                 </Text>
@@ -186,6 +190,7 @@ export function StepHeatmap({ days, goal, selectedDate, onSelectDay }) {
                         accessibilityRole="button"
                         accessibilityLabel={cellAccessibilityLabel(day, goal)}
                         accessibilityState={{ selected: isSelected }}
+                        hitSlop={4}
                         onPress={() => onSelectDay?.(day)}
                         style={({ pressed }) => [
                           styles.cell,
@@ -213,17 +218,17 @@ export function StepHeatmap({ days, goal, selectedDate, onSelectDay }) {
   );
 }
 
-const createStyles = ({ colors }) =>
+const createStyles = ({ colors }, responsive) =>
   StyleSheet.create({
     body: {
       flexDirection: 'row',
     },
     weekdayColumn: {
-      width: SIDEBAR_WIDTH,
+      width: responsive.isTabletUp ? 34 : SIDEBAR_WIDTH,
       paddingTop: MONTH_ROW_HEIGHT,
     },
     weekdayCell: {
-      height: CELL_SIZE + CELL_GAP,
+      height: (responsive.isTabletUp ? 16 : CELL_SIZE) + CELL_GAP,
       justifyContent: 'center',
     },
     weekdayLabel: {
@@ -254,8 +259,8 @@ const createStyles = ({ colors }) =>
       marginRight: CELL_GAP,
     },
     cell: {
-      width: CELL_SIZE,
-      height: CELL_SIZE,
+      width: responsive.isTabletUp ? 16 : responsive.isCompact ? 12 : CELL_SIZE,
+      height: responsive.isTabletUp ? 16 : responsive.isCompact ? 12 : CELL_SIZE,
       marginBottom: CELL_GAP,
       borderRadius: 3,
     },

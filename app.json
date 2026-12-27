@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "Walk Across America",
+    "name": "Walk the World",
     "slug": "walk-across-america",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "walkacrossamerica",
     "userInterfaceStyle": "light",
@@ -14,10 +14,8 @@
     "android": {
       "package": "com.walkacrossamerica.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#171819",
+        "foregroundImage": "./assets/app-icon.png"
       },
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
@@ -25,14 +23,14 @@
       ]
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/icon.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow Walk Across America to use your location to show where you are on the map."
+          "locationWhenInUsePermission": "Allow Walk the World to use your location to show where you are on the map."
         }
       ],
       [
@@ -48,6 +46,14 @@
           "android": {
             "minSdkVersion": 26
           }
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0F0F0F",
+          "image": "./assets/icon.png",
+          "imageWidth": 200
         }
       ],
       "expo-web-browser",

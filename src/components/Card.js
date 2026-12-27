@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useTheme } from '../providers/ThemeProvider';
+import { useResponsive } from '../responsive';
 
 /**
  * Three card roles:
@@ -24,7 +25,9 @@ export function Card({
   ...rest
 }) {
   const { theme } = useTheme();
+  const responsive = useResponsive();
   const surface = theme.surfaces[SURFACE_ROLES[variant] ?? SURFACE_ROLES.standard];
+  const padding = { padding: responsive.cardPadding };
   const isPressable = typeof onPress === 'function';
 
   if (isPressable) {
@@ -32,7 +35,7 @@ export function Card({
       <Pressable
         accessibilityRole="button"
         onPress={onPress}
-        style={({ pressed }) => [surface, pressed && styles.pressed, style]}
+        style={({ pressed }) => [surface, padding, pressed && styles.pressed, style]}
         {...rest}
       >
         {children}
@@ -41,7 +44,7 @@ export function Card({
   }
 
   return (
-    <View style={[surface, style]} {...rest}>
+    <View style={[surface, padding, style]} {...rest}>
       {children}
     </View>
   );

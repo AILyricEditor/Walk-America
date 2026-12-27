@@ -2,7 +2,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Button, FloatingInput, PasswordInput } from '../../components';
+import { FloatingInput } from '@/components/ui/floating-input';
+
+import { PasswordInput } from '../../components';
+import { StatefulButton } from '../../components/ui/stateful-button';
 import {
   AuthDivider,
   AuthLayout,
@@ -17,7 +20,6 @@ import {
   rememberEmail,
   savePendingVerification,
 } from '../../features/auth/storage';
-import { useAuthComponentColors } from '../../features/auth/useAuthComponentColors';
 import {
   normalizeEmail,
   validateEmail,
@@ -31,7 +33,6 @@ export default function SignUpScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { theme } = useTheme();
-  const componentColors = useAuthComponentColors();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -78,7 +79,7 @@ export default function SignUpScreen() {
     setFieldErrors(nextErrors);
 
     if (Object.values(nextErrors).some(Boolean)) {
-      return;
+      return new Error('Fix the highlighted fields.');
     }
 
     setLoading(true);
@@ -100,6 +101,7 @@ export default function SignUpScreen() {
       });
     } catch (signUpError) {
       setError(getAuthErrorMessage(signUpError));
+      return signUpError;
     } finally {
       setLoading(false);
     }
@@ -135,7 +137,6 @@ export default function SignUpScreen() {
         textContentType="emailAddress"
         returnKeyType="next"
         error={fieldErrors.email}
-        colors={componentColors}
       />
 
       <PasswordInput
@@ -154,7 +155,6 @@ export default function SignUpScreen() {
         error={fieldErrors.password}
         autoComplete="new-password"
         textContentType="newPassword"
-        colors={componentColors}
       />
 
       <PasswordInput
@@ -170,17 +170,25 @@ export default function SignUpScreen() {
         textContentType="newPassword"
         returnKeyType="go"
         onSubmitEditing={handleCreateAccount}
-        colors={componentColors}
       />
 
       <AuthMessage>{error}</AuthMessage>
 
-      <Button
-        label="Create Account"
-        onPress={handleCreateAccount}
-        loading={loading}
-        fullWidth
-      />
+      <StatefulButton
+        loadingText="Creating account…"
+        successText="Account created"
+        errorText="Try again"
+        block
+        onPress={async () => {
+          const failure = await handleCreateAccount();
+
+          if (failure) {
+            throw failure;
+          }
+        }}
+      >
+        Create Account
+      </StatefulButton>
 
       <AuthDivider label="or sign up with" />
 

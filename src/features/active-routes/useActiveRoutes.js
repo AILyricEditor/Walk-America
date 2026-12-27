@@ -6,6 +6,7 @@ import {
   fetchCurrentRoutes,
   fetchFinishedRoutes,
   finishActiveRoute,
+  renameActiveRoute,
   startActiveRoute,
 } from './activeRoutesApi';
 import { ACTIVE_ROUTE_STATUS } from './activeRouteMapping';
@@ -55,6 +56,28 @@ export function useStartActiveRoute(userId) {
       queryClient.invalidateQueries({
         queryKey: activeRoutesKeys.current(userId),
       });
+    },
+  });
+}
+
+export function useRenameActiveRoute(userId) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, name }) => renameActiveRoute(id, name),
+    onSuccess: (journey) => {
+      queryClient.setQueryData(
+        activeRoutesKeys.detail(userId, journey.id),
+        journey,
+      );
+      queryClient.invalidateQueries({
+        queryKey: activeRoutesKeys.current(userId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: activeRoutesKeys.finished(userId),
+      });
+      // Migration 0008 syncs the journey name into its saved route.
+      queryClient.invalidateQueries({ queryKey: ['saved-routes'] });
     },
   });
 }

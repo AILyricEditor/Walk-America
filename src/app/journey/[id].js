@@ -1,3 +1,3 @@
-import { JourneyDetailsScreen } from '../../features/active-routes/JourneyDetailsScreen';
+import { JourneyMapScreen } from '../../features/active-routes/JourneyMapScreen';
 
-export default JourneyDetailsScreen;
+export default JourneyMapScreen;

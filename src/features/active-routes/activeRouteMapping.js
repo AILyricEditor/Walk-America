@@ -61,6 +61,8 @@ export function mapActiveRouteRow(row) {
 
   return {
     ...savedRoute,
+    // A renamed journey keeps its snapshot untouched; the column wins.
+    name: row.name ?? savedRoute.name,
     id: row.id,
     savedRouteId: row.saved_route_id,
     status: row.status,

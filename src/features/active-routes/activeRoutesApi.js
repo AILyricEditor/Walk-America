@@ -7,6 +7,7 @@ import {
 } from './activeRouteMapping';
 
 const TABLE = 'active_routes';
+const NAME_MAX_LENGTH = 120;
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -128,6 +129,42 @@ export async function startActiveRoute(savedRoute) {
 
   if (error) {
     throw startError(error);
+  }
+
+  return mapActiveRouteRow(data);
+}
+
+/**
+ * Renames a journey. The route snapshot is immutable, so the new name lives
+ * in the active_routes.name column (migration 0008) and only affects display.
+ */
+export async function renameActiveRoute(id, name) {
+  const trimmedName = String(name ?? '').trim();
+
+  if (!trimmedName) {
+    throw new Error('Enter a name for this journey.');
+  }
+
+  if (trimmedName.length > NAME_MAX_LENGTH) {
+    throw new Error(
+      `Journey name must be ${NAME_MAX_LENGTH} characters or fewer.`,
+    );
+  }
+
+  const client = requireClient();
+  const { data, error } = await client
+    .from(TABLE)
+    .update({ name: trimmedName })
+    .eq('id', id)
+    .select('*')
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (!data) {
+    throw new Error('Journey not found.');
   }
 
   return mapActiveRouteRow(data);

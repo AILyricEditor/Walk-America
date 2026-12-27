@@ -6,7 +6,7 @@ import { useHealthSettings } from '../../providers/HealthSettingsProvider';
 import {
   getPermissionStatus,
   isAvailable,
-  readDailySteps,
+  readDailyStepHistory,
   requestStepsPermission,
 } from '../health/health';
 import { readSimulatedSteps } from '../health/simulatedSteps';
@@ -60,20 +60,28 @@ async function mapWithConcurrency(items, limit, mapper) {
 }
 
 /**
- * Reads a year of daily step totals from Health Connect, oldest first. The
- * aggregate call is per-day in the existing native module, so reads are run
- * with limited concurrency instead of one at a time.
+ * Reads a year of daily step totals, oldest first. Real data comes from
+ * Health Connect history in a single native range read
+ * (`readDailyStepHistory`); the simulated source only covers seven days, so
+ * it keeps reading day by day with limited concurrency and reports null
+ * outside its window.
  */
 async function readStepHistory(today, { simulate = false } = {}) {
-  const readSteps = simulate ? readSimulatedSteps : readDailySteps;
   const dates = [];
 
   for (let offset = HISTORY_DAYS - 1; offset >= 0; offset -= 1) {
     dates.push(shiftDateString(today, -offset));
   }
 
+  if (!simulate) {
+    const history = await readDailyStepHistory(dates[0], today);
+    const byDate = new Map(history.map((day) => [day.date, day.steps]));
+
+    return dates.map((date) => ({ date, steps: byDate.get(date) ?? null }));
+  }
+
   return mapWithConcurrency(dates, MAX_CONCURRENT_READS, async (date) => {
-    const { steps } = await readSteps(date);
+    const { steps } = await readSimulatedSteps(date);
     return { date, steps };
   });
 }
@@ -153,12 +161,10 @@ export function useStepHistory(
     }
   }, [connecting]);
 
-  // The simulated source only applies when Health Connect is unavailable
-  // and the setting is on; a real connection always wins.
+  // Simulation is an explicit source switch: while it is on, the app reads
+  // the simulated seven-day history instead of Health Connect.
   const simulateSteps =
-    enabled &&
-    simulateStepsEnabled &&
-    availability.status === AVAILABILITY.UNAVAILABLE;
+    enabled && simulateStepsEnabled;
   const canRead =
     enabled &&
     (simulateSteps ||

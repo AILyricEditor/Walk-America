@@ -1,10 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { AnimatedNumber, Badge, Button, Card, LoadingState } from '../../components';
+import {
+  ExpandableCard,
+  ExpandableCardContent,
+  ExpandableCardTrigger,
+} from '../../components/ExpandableCard';
 import { useHealthSettings } from '../../providers/HealthSettingsProvider';
-import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
 import { fontSizes, fontWeights, spacing } from '../../theme';
 import { getPermissionStatus, isAvailable, requestStepsPermission } from './health';
 import { useDailySteps } from './useDailySteps';
@@ -36,7 +41,7 @@ function formatRefreshTime(timestamp) {
 function ErrorMessage({ children }) {
   const { theme } = useTheme();
   const { colors, textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
 
   return (
     <View style={styles.messageRow}>
@@ -49,7 +54,7 @@ function ErrorMessage({ children }) {
 export function HealthConnectCard({ style }) {
   const { theme } = useTheme();
   const { colors, textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
   const { simulateStepsEnabled } = useHealthSettings();
   const today = toLocalDateString();
   const [availability, setAvailability] = useState({
@@ -60,10 +65,9 @@ export function HealthConnectCard({ style }) {
   const [error, setError] = useState(null);
   const [connecting, setConnecting] = useState(false);
 
-  // The simulated source only applies when Health Connect is unavailable
-  // and the setting is on; a real connection always wins.
-  const simulateSteps =
-    simulateStepsEnabled && availability.status === AVAILABILITY.UNAVAILABLE;
+  // Simulation is an explicit source switch: while it is on, the card reads
+  // the simulated seven-day history instead of Health Connect.
+  const simulateSteps = simulateStepsEnabled;
 
   const stepsQuery = useDailySteps(today, {
     enabled:
@@ -130,15 +134,11 @@ export function HealthConnectCard({ style }) {
   const lastRefresh = formatRefreshTime(stepsQuery.dataUpdatedAt);
   const steps = stepsQuery.data?.steps;
 
-  let pill = { label: 'Checking', tone: 'neutral' };
+  let pill = null;
   if (simulateSteps) {
     pill = { label: 'Simulated', tone: 'warning' };
-  } else if (availability.status === AVAILABILITY.UNAVAILABLE) {
-    pill = { label: 'Unavailable', tone: 'neutral' };
   } else if (isConnected) {
     pill = { label: 'Connected', tone: 'success' };
-  } else if (permission === PERMISSION.DENIED) {
-    pill = { label: 'Not connected', tone: 'warning' };
   }
 
   return (
@@ -146,14 +146,19 @@ export function HealthConnectCard({ style }) {
       <View style={styles.header}>
         <View style={styles.titleRow}>
           <View style={styles.iconBadge}>
-            <Ionicons name="heart-outline" size={18} color={colors.primary} />
+            <Image
+              source={require('../../../assets/health_connect_logo.png')}
+              style={styles.iconBadgeImage}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+            />
           </View>
           <View style={styles.titleText}>
             <Text style={textStyles.subheading}>Health Connect</Text>
             <Text style={textStyles.caption}>Android activity data</Text>
           </View>
         </View>
-        <Badge label={pill.label} tone={pill.tone} dot />
+        {pill && <Badge label={pill.label} tone={pill.tone} dot />}
       </View>
 
       {availability.status === AVAILABILITY.CHECKING ? (
@@ -197,14 +202,13 @@ export function HealthConnectCard({ style }) {
           <View style={styles.permissionRow}>
             <Ionicons name="flask-outline" size={16} color={colors.warning} />
             <Text style={[textStyles.caption, styles.messageText]}>
-              Showing a random step count because Health Connect is unavailable and
-              simulation is enabled in Settings.
+              Showing simulated steps (Health Connect paused).
             </Text>
           </View>
         </>
       ) : null}
 
-      {availability.status === AVAILABILITY.READY ? (
+      {!simulateSteps && availability.status === AVAILABILITY.READY ? (
         <>
           {permission === PERMISSION.CHECKING ? (
             <LoadingState message="Checking step permission…" inline />
@@ -215,12 +219,6 @@ export function HealthConnectCard({ style }) {
               <Text style={textStyles.body}>
                 Connect Health Connect to read your daily steps.
               </Text>
-              <View style={styles.permissionRow}>
-                <Ionicons name="close-circle" size={16} color={colors.warning} />
-                <Text style={textStyles.caption}>
-                  READ_STEPS permission is not granted.
-                </Text>
-              </View>
               <Button
                 label={connecting ? 'Connecting…' : 'Connect Health Connect'}
                 icon="link-outline"
@@ -284,35 +282,50 @@ export function HealthConnectCard({ style }) {
             </>
           ) : null}
 
-          {error ? <ErrorMessage>{error}</ErrorMessage> : null}
-
-          <Card variant="inset" style={styles.guidance}>
-            <View style={styles.guidanceRow}>
-              <Ionicons
-                name="information-circle-outline"
-                size={16}
-                color={colors.textMuted}
-              />
-              <Text style={[textStyles.caption, styles.guidanceText]}>
-                Using Samsung Health? Open Samsung Health → Settings → Health Connect
-                and allow steps to sync. Galaxy Watch data reaches Health Connect
-                through Samsung Health.
-              </Text>
-            </View>
-          </Card>
+          <ExpandableCard style={styles.guidance}>
+            <ExpandableCardTrigger chevron={false} style={styles.guidanceToggleRow}>
+              {({ open }) => (
+                <View style={styles.helpTriggerContent}>
+                  <Ionicons
+                    name={open ? 'chevron-up' : 'chevron-down'}
+                    size={18}
+                    color={colors.textMuted}
+                  />
+                  <Text style={[textStyles.caption, styles.guidanceToggleLabel]}>
+                    Need help?
+                  </Text>
+                </View>
+              )}
+            </ExpandableCardTrigger>
+            <ExpandableCardContent style={styles.guidanceBody}>
+              <View style={styles.guidanceRow}>
+                <Ionicons
+                  name="information-circle-outline"
+                  size={16}
+                  color={colors.textMuted}
+                />
+                <Text style={[textStyles.caption, styles.guidanceText]}>
+                  Using Samsung Health? Open Samsung Health → Settings → Health Connect
+                  and allow steps to sync. Galaxy Watch data reaches Health Connect
+                  through Samsung Health.
+                </Text>
+              </View>
+            </ExpandableCardContent>
+          </ExpandableCard>
         </>
       ) : null}
     </Card>
   );
 }
 
-const createStyles = ({ colors }) =>
+const createStyles = ({ colors }, responsive) =>
   StyleSheet.create({
     card: {
       gap: spacing.md,
     },
     header: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: spacing.sm,
@@ -328,12 +341,14 @@ const createStyles = ({ colors }) =>
       flexShrink: 1,
     },
     iconBadge: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
+      width: 64,
+      height: 64,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.surfaceInset,
+    },
+    iconBadgeImage: {
+      width: 48,
+      height: 48,
     },
     stepsRow: {
       flexDirection: 'row',
@@ -345,10 +360,10 @@ const createStyles = ({ colors }) =>
       gap: 2,
     },
     stepsValue: {
-      fontSize: fontSizes.display,
+      fontSize: responsive.font(fontSizes.display),
       fontWeight: fontWeights.bold,
       color: colors.text,
-      lineHeight: 44,
+      lineHeight: responsive.font(44),
     },
     messageRow: {
       flexDirection: 'row',
@@ -368,12 +383,31 @@ const createStyles = ({ colors }) =>
       color: colors.error,
     },
     guidance: {
-      padding: spacing.sm + 2,
+      backgroundColor: 'transparent',
+      borderWidth: 0,
+    },
+    guidanceToggleRow: {
+      minHeight: 0,
+      paddingHorizontal: 0,
+      paddingVertical: spacing.xs,
+    },
+    helpTriggerContent: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    guidanceToggleLabel: {
+      color: colors.textMuted,
     },
     guidanceRow: {
       flexDirection: 'row',
       alignItems: 'flex-start',
       gap: spacing.sm,
+    },
+    guidanceBody: {
+      paddingHorizontal: 0,
+      paddingBottom: spacing.sm,
+      paddingTop: spacing.xs,
     },
     guidanceText: {
       flex: 1,

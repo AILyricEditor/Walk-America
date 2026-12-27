@@ -1,3 +1,4 @@
+import { formatDate } from '../../lib/dateFormat';
 import { parseDateString, shiftDateString, toLocalDateString } from '../health/validation';
 
 /**
@@ -21,8 +22,6 @@ const MONTHS = [
   'Dec',
 ];
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
 /** Number of days in the Analytics history window (53 week columns). */
 export const HISTORY_DAYS = 365;
 
@@ -43,15 +42,9 @@ export function formatNumber(value) {
     .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-/** Formats YYYY-MM-DD as "Fri, Dec 12, 2026". */
+/** Formats YYYY-MM-DD as "Dec 12, 2026". */
 export function formatDayLabel(value) {
-  const date = parseDateString(value);
-
-  if (!date) {
-    return value;
-  }
-
-  return `${WEEKDAYS[date.getDay()]}, ${MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
+  return formatDate(value) ?? value;
 }
 
 /** Formats a YYYY-MM key as a three-letter month name. */

@@ -3,18 +3,26 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FloatingInput } from '@/components/ui/floating-input';
+import { StatefulButton } from '../../components/ui/stateful-button';
+
 import {
+  AppHeader,
   Badge,
   Button,
   Card,
+  ContextMenu,
   EmptyState,
-  Input,
   LoadingState,
-  ScreenHeader,
   SectionHeading,
 } from '../../components';
+import { useSectionBack } from '../../hooks/useSectionBack';
+import { formatDate } from '../../lib/dateFormat';
 import { useAuth } from '../../providers/AuthProvider';
-import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import {
+  useResponsiveThemedStyles,
+  useTheme,
+} from '../../providers/ThemeProvider';
 import { fontSizes, fontWeights, spacing } from '../../theme';
 import { CurrentRoutesSection } from '../active-routes/CurrentRoutesSection';
 import { FinishedRouteCard } from '../active-routes/FinishedRouteCard';
@@ -25,9 +33,12 @@ import {
   useFinishedRoutes,
   useStartActiveRoute,
 } from '../active-routes/useActiveRoutes';
-import { formatDistanceMiles, formatDuration } from '../route-planner/routeFormatting';
-import { DEFAULT_SAVED_ROUTE } from './defaultRoute';
+import { formatDistanceMiles } from '../route-planner/routeFormatting';
 import { useDeleteRoute, useRenameRoute, useSavedRoutes } from './useSavedRoutes';
+
+// Rename/delete editing for saved routes. It was temporarily disabled; the
+// existing editing UI and handlers are enabled again.
+const SAVED_ROUTE_EDITING_ENABLED = true;
 
 function SavedRouteCard({
   item,
@@ -35,24 +46,20 @@ function SavedRouteCard({
   onStart,
   onRename,
   onDelete,
-  isRenaming,
   isDeleting,
   isStarting = false,
   isCurrent = false,
-  isDefault = false,
 }) {
   const { theme } = useTheme();
-  const { colors, textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const { textStyles } = theme;
+  const styles = useResponsiveThemedStyles(createStyles);
   const [mode, setMode] = useState(null);
   const [draftName, setDraftName] = useState(item.name);
 
-  const updatedLabel = item.updatedAt
-    ? new Date(item.updatedAt).toLocaleDateString()
-    : null;
+  const updatedLabel = formatDate(item.updatedAt);
 
-  const submitRename = () => {
-    onRename(item.id, draftName);
+  const submitRename = async () => {
+    await onRename(item.id, draftName);
     setMode(null);
   };
 
@@ -61,65 +68,110 @@ function SavedRouteCard({
     setMode(null);
   };
 
-  return (
-    <Card style={styles.card}>
-      <View style={styles.cardHeader}>
-        <View style={styles.cardTitleWrap}>
-          <Text style={styles.cardTitle} numberOfLines={1}>
-            {item.name}
-          </Text>
+  const header = (
+    <>
+      <View style={styles.cardTitleWrap}>
+        <Text style={styles.cardTitle} numberOfLines={1}>
+          {item.name}
+        </Text>
+        <View style={styles.updatedRow}>
           {updatedLabel ? (
             <Text style={textStyles.caption}>Updated {updatedLabel}</Text>
           ) : null}
-        </View>
-        {isDefault ? (
-          <Badge label="Example route" tone="warning" />
-        ) : item.waypoints.length > 0 ? (
           <Badge
-            label={`${item.waypoints.length} ${item.waypoints.length === 1 ? 'stop' : 'stops'}`}
-            tone="neutral"
+            label={formatDistanceMiles(item.route.distanceMiles)}
+            tone="primary"
           />
-        ) : null}
-      </View>
-
-      <View style={styles.places}>
-        <View style={styles.placeRow}>
-          <View style={[styles.placeDot, styles.startDot]} />
-          <Text style={styles.place} numberOfLines={1}>
-            {item.startingLocation?.name ?? 'Unknown start'}
-          </Text>
-        </View>
-        <View style={styles.placeRow}>
-          <View style={[styles.placeDot, styles.endDot]} />
-          <Text style={styles.place} numberOfLines={1}>
-            {item.destinationLocation?.name ?? 'Unknown destination'}
-          </Text>
         </View>
       </View>
+      {item.waypoints.length > 0 ? (
+        <Badge
+          label={`${item.waypoints.length} ${item.waypoints.length === 1 ? 'stop' : 'stops'}`}
+          tone="neutral"
+        />
+      ) : null}
+    </>
+  );
 
-      <View style={styles.metaRow}>
-        <Badge label={formatDistanceMiles(item.route.distanceMiles)} tone="primary" />
-        <Badge label={formatDuration(item.route.durationSeconds)} tone="neutral" />
-        {isCurrent ? <Badge label="In progress" tone="primary" dot /> : null}
-      </View>
+  return (
+    <Card style={styles.card}>
+      <ContextMenu
+        title={item.name}
+        accessibilityLabel={`${item.name} actions`}
+        ellipsis={{ accessibilityLabel: 'Route actions' }}
+        groups={[
+          [
+            {
+              key: 'open',
+              label: 'Open route',
+              icon: 'open-outline',
+              onPress: () => onOpen(item.id),
+            },
+            ...(SAVED_ROUTE_EDITING_ENABLED
+              ? [
+                  {
+                    key: 'rename',
+                    label: 'Rename',
+                    icon: 'create-outline',
+                    onPress: () => {
+                      if (mode === 'rename') {
+                        setMode(null);
+                      } else {
+                        setDraftName(item.name);
+                        setMode('rename');
+                      }
+                    },
+                  },
+                ]
+              : []),
+          ],
+          ...(SAVED_ROUTE_EDITING_ENABLED
+            ? [
+                [
+                  {
+                    key: 'delete',
+                    label: 'Delete',
+                    icon: 'trash-outline',
+                    destructive: true,
+                    onPress: () =>
+                      setMode((current) =>
+                        current === 'delete' ? null : 'delete',
+                      ),
+                  },
+                ],
+              ]
+            : []),
+        ]}
+        style={styles.cardHeader}
+      >
+        <View style={styles.cardTitleRow}>{header}</View>
+      </ContextMenu>
 
-      {mode === 'rename' ? (
+      {isCurrent ? (
+        <View style={styles.metaRow}>
+          <Badge label="In progress" tone="primary" dot />
+        </View>
+      ) : null}
+
+      {SAVED_ROUTE_EDITING_ENABLED && mode === 'rename' ? (
         <View style={styles.editBlock}>
-          <Input
+          <FloatingInput
             label="Route name"
             value={draftName}
             onChangeText={setDraftName}
-            placeholder="Route name"
             autoFocus
             maxLength={120}
           />
           <View style={styles.editActions}>
-            <Button
+            <StatefulButton
               size="sm"
-              label="Save name"
-              loading={isRenaming}
+              loadingText="Saving…"
+              successText="Saved"
+              errorText="Failed"
               onPress={submitRename}
-            />
+            >
+              Save name
+            </StatefulButton>
             <Button
               size="sm"
               variant="ghost"
@@ -133,7 +185,7 @@ function SavedRouteCard({
         </View>
       ) : null}
 
-      {mode === 'delete' ? (
+      {SAVED_ROUTE_EDITING_ENABLED && mode === 'delete' ? (
         <View style={styles.editBlock}>
           <Text style={textStyles.caption}>Delete this saved route?</Text>
           <View style={styles.editActions}>
@@ -154,43 +206,25 @@ function SavedRouteCard({
         </View>
       ) : null}
 
-      <Button
-        label="Open route"
-        icon="open-outline"
-        onPress={() => onOpen(item.id)}
-      />
-
-      {typeof onStart === 'function' ? (
+      <View style={styles.cardActions}>
         <Button
           variant="secondary"
-          label={isCurrent ? 'Already in Current Routes' : 'Start route'}
-          icon={isCurrent ? 'walk-outline' : 'play-outline'}
-          disabled={isCurrent}
-          loading={isStarting}
-          onPress={() => onStart(item)}
+          label="Open route"
+          icon="open-outline"
+          onPress={() => onOpen(item.id)}
+          style={styles.openRouteAction}
         />
-      ) : null}
 
-      <View style={styles.cardActions}>
-        {isDefault ? null : (
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              label="Rename"
-              icon="create-outline"
-              onPress={() => setMode(mode === 'rename' ? null : 'rename')}
-            />
-            <Button
-              variant="ghost"
-              size="sm"
-              label="Delete"
-              icon="trash-outline"
-              textStyle={{ color: colors.destructiveText }}
-              onPress={() => setMode(mode === 'delete' ? null : 'delete')}
-            />
-          </>
-        )}
+        {typeof onStart === 'function' ? (
+          <Button
+            label={isCurrent ? 'Already in Current Routes' : 'Start'}
+            icon={isCurrent ? 'walk-outline' : 'play-outline'}
+            disabled={isCurrent}
+            loading={isStarting}
+            onPress={() => onStart(item)}
+            style={styles.startAction}
+          />
+        ) : null}
       </View>
     </Card>
   );
@@ -198,9 +232,10 @@ function SavedRouteCard({
 
 export function SavedRoutesScreen() {
   const router = useRouter();
+  const goBack = useSectionBack();
   const { theme } = useTheme();
   const { colors, textStyles } = theme;
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
   const { user, isLoading: isAuthLoading, isConfigured } = useAuth();
   const routesQuery = useSavedRoutes(user?.id);
   const renameMutation = useRenameRoute(user?.id);
@@ -223,6 +258,16 @@ export function SavedRoutesScreen() {
     [currentRoutesQuery.data],
   );
 
+  // A route with an active journey already lives in Current Routes, so it is
+  // not listed again under Saved Routes.
+  const availableSavedRoutes = useMemo(
+    () =>
+      (routesQuery.data ?? []).filter(
+        (item) => !currentSavedRouteIds.has(item.id),
+      ),
+    [routesQuery.data, currentSavedRouteIds],
+  );
+
   // Refresh Current and Finished when this screen regains focus, so a
   // journey completed on another device disappears from Current promptly.
   useFocusEffect(
@@ -237,10 +282,14 @@ export function SavedRoutesScreen() {
   );
 
   const openRoute = (id) => {
-    router.push({ pathname: '/route-planner', params: { routeId: id } });
+    router.push({ pathname: '/route-creation', params: { routeId: id } });
   };
 
   const openJourney = (journey) => {
+    router.push({ pathname: '/journey/[id]', params: { id: journey.id } });
+  };
+
+  const openJourneyMap = (journey) => {
     router.push({ pathname: '/journey/[id]', params: { id: journey.id } });
   };
 
@@ -289,20 +338,6 @@ export function SavedRoutesScreen() {
     }
   }, [giveUpJourney, currentRoutesQuery.isSuccess, currentRoutesQuery.data]);
 
-  // Shown whenever there are no saved routes to list, so the screen always
-  // offers something to open.
-  const defaultRouteCard = (
-    <SavedRouteCard
-      item={DEFAULT_SAVED_ROUTE}
-      isDefault
-      onOpen={openRoute}
-      onRename={() => {}}
-      onDelete={() => {}}
-      isRenaming={false}
-      isDeleting={false}
-    />
-  );
-
   const renderContent = () => {
     if (isAuthLoading) {
       return <LoadingState message="Loading your account…" />;
@@ -310,31 +345,25 @@ export function SavedRoutesScreen() {
 
     if (!isConfigured) {
       return (
-        <>
-          <Card style={styles.stateCard}>
-            <Text style={textStyles.subheading}>Supabase is not configured</Text>
-            <Text style={textStyles.bodyMuted}>
-              Add the public Supabase URL and publishable key to the app environment to
-              use saved routes.
-            </Text>
-          </Card>
-          {defaultRouteCard}
-        </>
+        <Card style={styles.stateCard}>
+          <Text style={textStyles.subheading}>Supabase is not configured</Text>
+          <Text style={textStyles.bodyMuted}>
+            Add the public Supabase URL and publishable key to the app environment to
+            use saved routes.
+          </Text>
+        </Card>
       );
     }
 
     if (!user) {
       return (
-        <>
-          {defaultRouteCard}
-          <EmptyState
-            icon="person-circle-outline"
-            title="Sign in required"
-            message="Sign in to save and manage your walking routes."
-            actionLabel="Sign in"
-            onAction={() => router.navigate('/profile')}
-          />
-        </>
+        <EmptyState
+          icon="person-circle-outline"
+          title="Sign in required"
+          message="Sign in to save and manage your walking routes."
+          actionLabel="Sign in"
+          onAction={() => router.navigate('/profile')}
+        />
       );
     }
 
@@ -358,35 +387,38 @@ export function SavedRoutesScreen() {
       );
     }
 
-    if (!routesQuery.data?.length) {
+    if (!availableSavedRoutes.length) {
+      const hasSavedRoutes = Boolean(routesQuery.data?.length);
+
       return (
-        <View style={styles.list}>
-          <Text style={textStyles.bodyMuted}>
-            No saved routes yet. Open the built-in example, or plan a route and save it.
-          </Text>
-          {defaultRouteCard}
-          <Button
-            variant="secondary"
-            label="Plan a route"
-            icon="trail-sign-outline"
-            onPress={() => router.push('/route-planner')}
-            style={styles.stateAction}
-          />
-        </View>
+        <EmptyState
+          icon="trail-sign-outline"
+          title={
+            hasSavedRoutes
+              ? 'All saved routes are underway'
+              : 'No saved routes yet'
+          }
+          message={
+            hasSavedRoutes
+              ? 'Current routes are not shown here.'
+              : 'Plan a route and save it to see it here.'
+          }
+          actionLabel="Plan a route"
+          onAction={() => router.push('/route-creation')}
+        />
       );
     }
 
     return (
       <View style={styles.list}>
-        {routesQuery.data.map((item) => (
+        {availableSavedRoutes.map((item) => (
           <SavedRouteCard
             key={item.id}
             item={item}
             onOpen={openRoute}
             onStart={(route) => startRouteMutation.mutate(route)}
-            onRename={(id, name) => renameMutation.mutate({ id, name })}
+            onRename={(id, name) => renameMutation.mutateAsync({ id, name })}
             onDelete={(id) => deleteMutation.mutate(id)}
-            isRenaming={renameMutation.isPending}
             isDeleting={deleteMutation.isPending}
             isStarting={
               startRouteMutation.isPending &&
@@ -433,9 +465,11 @@ export function SavedRoutesScreen() {
     }
 
     return (
-      <View style={styles.list}>
+      <View style={styles.cardGrid}>
         {finishedRoutesQuery.data.map((journey) => (
-          <FinishedRouteCard key={journey.id} journey={journey} />
+          <View key={journey.id} style={styles.gridItem}>
+            <FinishedRouteCard journey={journey} />
+          </View>
         ))}
       </View>
     );
@@ -443,25 +477,23 @@ export function SavedRoutesScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right', 'bottom']}>
-      <View style={styles.headerWrap}>
-        <ScreenHeader onBack={() => router.back()} />
-      </View>
-
-      {renameMutation.isError ? (
-        <Text style={[textStyles.caption, styles.errorText]}>
-          {renameMutation.error.message}
-        </Text>
-      ) : null}
-      {deleteMutation.isError ? (
-        <Text style={[textStyles.caption, styles.errorText]}>
-          {deleteMutation.error.message}
-        </Text>
-      ) : null}
-
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
+        <AppHeader onBack={goBack} style={styles.header} />
+
+        {SAVED_ROUTE_EDITING_ENABLED && renameMutation.isError ? (
+          <Text style={[textStyles.caption, styles.errorText]}>
+            {renameMutation.error.message}
+          </Text>
+        ) : null}
+        {SAVED_ROUTE_EDITING_ENABLED && deleteMutation.isError ? (
+          <Text style={[textStyles.caption, styles.errorText]}>
+            {deleteMutation.error.message}
+          </Text>
+        ) : null}
+
         {showJourneySections ? (
           <View style={styles.section}>
             <SectionHeading
@@ -477,6 +509,7 @@ export function SavedRoutesScreen() {
               onRetry={() => currentRoutesQuery.refetch()}
               onGiveUp={openGiveUp}
               onOpenDetails={openJourney}
+              onOpenMap={openJourneyMap}
             />
           </View>
         ) : null}
@@ -484,7 +517,7 @@ export function SavedRoutesScreen() {
         <View style={styles.section}>
           <SectionHeading
             title="Saved Routes"
-            description="Plan, reopen, or start a route."
+            description="Current routes do not show up here."
           />
           {startRouteMutation.isError ? (
             <Text style={[textStyles.caption, styles.inlineError]}>
@@ -527,20 +560,20 @@ export function SavedRoutesScreen() {
   );
 }
 
-const createStyles = ({ colors }) =>
+const createStyles = ({ colors }, responsive) =>
   StyleSheet.create({
     screen: {
       flex: 1,
       backgroundColor: colors.background,
     },
-    headerWrap: {
-      padding: spacing.md,
+    header: {
+      paddingVertical: responsive.screenVerticalPadding,
     },
     content: {
       width: '100%',
-      maxWidth: 720,
+      maxWidth: responsive.contentMaxWidth,
       alignSelf: 'center',
-      paddingHorizontal: spacing.md,
+      paddingHorizontal: responsive.gutter,
       paddingBottom: spacing.xxl,
       gap: spacing.md,
     },
@@ -550,6 +583,16 @@ const createStyles = ({ colors }) =>
     list: {
       gap: spacing.md,
     },
+    cardGrid: {
+      flexDirection: responsive.isTabletUp ? 'row' : 'column',
+      flexWrap: responsive.isTabletUp ? 'wrap' : 'nowrap',
+      gap: spacing.md,
+    },
+    gridItem: {
+      flexGrow: 1,
+      flexBasis: responsive.isTabletUp ? '47%' : '100%',
+      minWidth: 0,
+    },
     stateCard: {
       gap: spacing.sm,
       alignItems: 'flex-start',
@@ -558,51 +601,58 @@ const createStyles = ({ colors }) =>
       marginTop: spacing.xs,
     },
     card: {
+      flexGrow: 1,
+      minWidth: 0,
       gap: spacing.sm,
+      // The action buttons already carry their own height; keep only a small
+      // inset instead of the full card padding below them.
+      paddingBottom: spacing.xs,
     },
     cardHeader: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       alignItems: 'flex-start',
       justifyContent: 'space-between',
       gap: spacing.sm,
     },
+    cardTitleRow: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+    },
     cardTitleWrap: {
       flex: 1,
+      minWidth: 160,
       gap: 2,
     },
     cardTitle: {
-      fontSize: fontSizes.lg,
+      fontSize: responsive.font(fontSizes.lg),
       fontWeight: fontWeights.bold,
       color: colors.text,
     },
-    places: {
-      gap: spacing.xs,
-    },
-    placeRow: {
+    updatedRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm,
-    },
-    placeDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-    },
-    startDot: {
-      backgroundColor: colors.primary,
-    },
-    endDot: {
-      backgroundColor: colors.error,
-    },
-    place: {
-      flex: 1,
-      fontSize: fontSizes.sm,
-      color: colors.text,
+      flexWrap: 'wrap',
+      gap: spacing.xs,
     },
     metaRow: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: spacing.xs,
+    },
+    cardActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    openRouteAction: {
+      flex: 65,
+    },
+    startAction: {
+      flex: 35,
     },
     editBlock: {
       gap: spacing.sm,
@@ -611,16 +661,11 @@ const createStyles = ({ colors }) =>
     editActions: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm,
-    },
-    cardActions: {
-      flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: spacing.sm,
     },
     errorText: {
       color: colors.error,
-      paddingHorizontal: spacing.md,
-      paddingBottom: spacing.xs,
     },
     inlineError: {
       color: colors.error,

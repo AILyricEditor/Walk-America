@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 
 import { inputWebReset } from '../theme';
+import { useResponsive } from '../responsive';
 
 const COLORS = {
   accent: '#5B9BFF',
@@ -54,6 +55,8 @@ export default function FloatingInput({
   colors: colorOverrides,
 }) {
   const palette = { ...COLORS, ...colorOverrides };
+  const responsive = useResponsive();
+  const horizontalPadding = responsive.isCompact ? 12 : 14;
   const [focused, setFocused] = useState(false);
 
   const animation = useRef(
@@ -75,7 +78,7 @@ export default function FloatingInput({
 
   const labelSize = animation.interpolate({
     inputRange: [0, 1],
-    outputRange: [15, 11],
+    outputRange: [responsive.font(15), responsive.font(11)],
   });
 
   const borderColor = error
@@ -94,15 +97,18 @@ export default function FloatingInput({
           {
             borderColor,
             backgroundColor: palette.card,
-            minHeight: multiline ? 100 : 58,
+            minHeight: multiline ? 100 : responsive.touchTarget + 10,
+            paddingHorizontal: horizontalPadding,
           },
         ]}
       >
         <Animated.Text
           pointerEvents="none"
+          maxFontSizeMultiplier={1.5}
           style={[
             styles.floatingLabel,
             {
+              left: horizontalPadding,
               top: labelTop,
               fontSize: labelSize,
               color: error
@@ -141,6 +147,8 @@ export default function FloatingInput({
             styles.floatingInput,
             {
               color: palette.foreground,
+              fontSize: responsive.font(15),
+              minHeight: responsive.touchTarget,
               paddingTop: 22,
               textAlignVertical: multiline ? 'top' : 'center',
             },

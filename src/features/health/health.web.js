@@ -25,8 +25,23 @@ export async function requestStepsPermission() {
   throw unsupportedError();
 }
 
+export async function openHealthConnectSettings() {
+  throw unsupportedError();
+}
+
 export async function readDailySteps(date) {
   assertValidDateString(date);
+  throw unsupportedError();
+}
+
+export async function readDailyStepHistory(startDate, endDate) {
+  assertValidDateString(startDate);
+  assertValidDateString(endDate);
+
+  if (startDate > endDate) {
+    throw new RangeError('Start date must not be after end date.');
+  }
+
   throw unsupportedError();
 }
 
@@ -34,4 +49,14 @@ export async function readStepsBetween(startTime, endTime) {
   toIsoTimestamp(startTime);
   toIsoTimestamp(endTime);
   throw unsupportedError();
+}
+
+/**
+ * Distance is an optional activity source. Platforms without Health Connect
+ * simply report no distance so callers can fall back to steps.
+ */
+export async function readDistanceBetween(startTime, endTime) {
+  toIsoTimestamp(startTime);
+  toIsoTimestamp(endTime);
+  return null;
 }

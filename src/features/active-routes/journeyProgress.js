@@ -1,4 +1,9 @@
-import { stepsToMeters, stepsToMiles } from '../health/walkingStats';
+import { METERS_PER_MILE } from '../saved-routes/savedRouteMapping';
+import { stepsToMeters } from '../health/walkingStats';
+import { startOfLocalDay } from '../health/validation';
+import { buildRouteProgress } from './routeProgressGeometry';
+
+export { formatStepCount } from '../health/walkingStats';
 
 /**
  * Health Connect journey progress helpers.
@@ -17,8 +22,12 @@ export const JOURNEY_PROGRESS_STATE = Object.freeze({
   ERROR: 'error',
 });
 
-export function journeyProgressQueryKey(journeyId, startedAt) {
-  return [...JOURNEY_PROGRESS_QUERY_ROOT, journeyId, startedAt];
+export function journeyProgressQueryKey(
+  journeyId,
+  startedAt,
+  source = 'health-connect',
+) {
+  return [...JOURNEY_PROGRESS_QUERY_ROOT, journeyId, startedAt, source];
 }
 
 /**
@@ -45,14 +54,29 @@ export function journeyStepRange(journey, now = new Date()) {
 }
 
 /**
- * Progress for one journey from the steps Health Connect aggregated for its
- * own time range. A null step total means no activity data, not zero steps.
+ * True when a journey started before the current local day, so its "today"
+ * portion has to be read from local midnight instead of from started_at.
  */
-export function calculateJourneyProgress(journey, steps) {
-  if (steps === null || steps === undefined) {
-    return null;
+export function journeyCountsFromToday(journey, now = new Date()) {
+  const started = new Date(journey?.startedAt);
+
+  if (Number.isNaN(started.getTime())) {
+    return false;
   }
 
+  return started < startOfLocalDay(now);
+}
+
+/**
+ * Progress for one journey from the activity Health Connect aggregated for
+ * its own time range.
+ *
+ * `steps` keeps its original meaning. Optional activity values let a real
+ * Health Connect distance record replace the step estimate, and let the
+ * today's-portion overlay be drawn without being added to cumulative progress
+ * a second time (it is already part of the journey total).
+ */
+export function calculateJourneyProgress(journey, steps, options = {}) {
   const routeMeters = Number(journey?.snapshot?.distance_meters);
   const routeMiles = Number(journey?.route?.distanceMiles);
 
@@ -64,20 +88,73 @@ export function calculateJourneyProgress(journey, steps) {
     return null;
   }
 
-  const distanceMeters = stepsToMeters(steps);
-  const distanceMiles = stepsToMiles(steps);
-  const progress = Math.min(distanceMeters / routeMeters, 1);
+  const recordedDistance = Number(options.distanceMeters);
+  const hasRecordedDistance =
+    options.distanceMeters !== null &&
+    options.distanceMeters !== undefined &&
+    Number.isFinite(recordedDistance) &&
+    recordedDistance >= 0;
+  const hasSteps =
+    steps !== null && steps !== undefined && Number.isFinite(Number(steps));
+
+  if (!hasRecordedDistance && !hasSteps) {
+    return null;
+  }
+
+  const travelledMeters = hasRecordedDistance
+    ? recordedDistance
+    : stepsToMeters(steps);
+  const completedMeters = Math.min(Math.max(travelledMeters, 0), routeMeters);
+  const progress = completedMeters / routeMeters;
+
+  const recordedToday = Number(options.todayDistanceMeters);
+  const hasRecordedToday =
+    options.todayDistanceMeters !== null &&
+    options.todayDistanceMeters !== undefined &&
+    Number.isFinite(recordedToday) &&
+    recordedToday >= 0;
+  const hasTodaySteps =
+    options.todaySteps !== null &&
+    options.todaySteps !== undefined &&
+    Number.isFinite(Number(options.todaySteps));
+  const todayMeters = Math.min(
+    Math.max(
+      hasRecordedToday
+        ? recordedToday
+        : hasTodaySteps
+          ? stepsToMeters(options.todaySteps)
+          : 0,
+      0,
+    ),
+    completedMeters,
+  );
+
+  const routeProgress = buildRouteProgress(
+    journey?.route?.geometry,
+    routeMeters,
+    completedMeters,
+    todayMeters,
+  );
+  const positionMeters = routeProgress?.positionMeters ?? completedMeters;
 
   return {
-    steps,
-    distanceMeters,
-    distanceMiles,
+    steps: hasSteps ? Number(steps) : null,
+    distanceMeters: completedMeters,
+    distanceMiles: completedMeters / METERS_PER_MILE,
     routeMeters,
     routeMiles,
     progress,
     percent: Math.min(Math.floor(progress * 100), 100),
-    remainingMeters: Math.max(routeMeters - distanceMeters, 0),
-    remainingMiles: Math.max(routeMiles - distanceMiles, 0),
+    remainingMeters: Math.max(routeMeters - completedMeters, 0),
+    remainingMiles: Math.max(routeMiles - completedMeters / METERS_PER_MILE, 0),
+    todaySteps: hasTodaySteps ? Number(options.todaySteps) : null,
+    todayMeters,
+    todayMiles: todayMeters / METERS_PER_MILE,
+    position: routeProgress?.position ?? null,
+    positionMeters,
+    positionMiles: positionMeters / METERS_PER_MILE,
+    segments: routeProgress?.segments ?? null,
+    source: options.source ?? null,
   };
 }
 
@@ -85,6 +162,10 @@ export function calculateJourneyProgress(journey, steps) {
  * First journey that has reached 100% and has not already been attempted.
  * Completion is attempted one journey at a time so a single mutation cannot
  * be overwritten by another.
+ *
+ * Simulated progress is deliberately excluded: the simulation is an
+ * application-level preview and must never complete a real journey in the
+ * user's account.
  */
 export function findCompletableJourney(
   journeys = [],
@@ -97,20 +178,10 @@ export function findCompletableJourney(
     return (
       progress?.state === JOURNEY_PROGRESS_STATE.READY &&
       progress.progress >= 1 &&
+      progress.source !== 'simulated' &&
       !attemptedIds.has(journey.id)
     );
   });
 
   return match ?? null;
-}
-
-/** Thousands-separated step count, or -- when the value is missing. */
-export function formatStepCount(steps) {
-  if (!Number.isFinite(Number(steps))) {
-    return '--';
-  }
-
-  return Math.round(Number(steps))
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }

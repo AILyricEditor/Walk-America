@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Button, OTPInput } from '../../components';
+import { StatefulButton } from '../../components/ui/stateful-button';
 import {
   AuthLayout,
   AuthLink,
@@ -138,6 +139,8 @@ export default function VerifyEmailScreen() {
           }),
         );
         setCode('');
+
+        return verifyError;
       } finally {
         inFlightRef.current = false;
 
@@ -245,13 +248,22 @@ export default function VerifyEmailScreen() {
       <AuthMessage>{error}</AuthMessage>
       <AuthMessage tone="success">{info}</AuthMessage>
 
-      <Button
-        label="Verify Email"
-        onPress={() => handleVerify(code)}
-        loading={verifying}
+      <StatefulButton
+        loadingText="Verifying…"
+        successText="Verified"
+        errorText="Try again"
+        block
         disabled={code.length !== CODE_LENGTH}
-        fullWidth
-      />
+        onPress={async () => {
+          const failure = await handleVerify(code);
+
+          if (failure) {
+            throw failure;
+          }
+        }}
+      >
+        Verify Email
+      </StatefulButton>
 
       <View style={styles.resendRow}>
         <Text style={{ color: theme.colors.textMuted }}>

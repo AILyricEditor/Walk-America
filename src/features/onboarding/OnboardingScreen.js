@@ -3,8 +3,8 @@ import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -14,21 +14,22 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FloatingInput } from '@/components/ui/floating-input';
+
 import {
   Button,
   Card,
-  FloatingInput,
   ProgressSteps,
   Skeleton,
 } from '../../components';
 import { Brand } from '../../components/Brand';
 import { useAuth } from '../../providers/AuthProvider';
-import { useTheme, useThemedStyles } from '../../providers/ThemeProvider';
+import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
 import { fontSizes, fontWeights, spacing } from '../../theme';
 import { ProfileAvatar as DrawerProfileAvatar } from '../../components/ui/drawer';
 import { AuthMessage } from '../auth/AuthLayout';
-import { useAuthComponentColors } from '../auth/useAuthComponentColors';
 import { validateFullName } from '../auth/validation';
+import { AvatarPresetIcon } from '../profile/AvatarPresetIcon';
 import { uploadAvatar } from '../profile/avatarUpload';
 import {
   AVATAR_PRESETS,
@@ -49,9 +50,6 @@ const STEP_INDICATORS = STEPS.map(({ label }) => ({ label }));
 
 // Keep the last avatar row the same tile size as a full row.
 const AVATAR_COLUMNS = 4;
-const AVATAR_FILLERS =
-  (AVATAR_COLUMNS - ((AVATAR_PRESETS.length + 1) % AVATAR_COLUMNS)) %
-  AVATAR_COLUMNS;
 
 function clampStep(value) {
   return Math.min(Math.max(Number(value) || 1, 1), STEPS.length);
@@ -61,16 +59,17 @@ function StepActions({
   onBack,
   onContinue,
   continueLabel = 'Continue',
+  continueVariant = 'primary',
   loading = false,
   backLoading = false,
   disabled = false,
 }) {
   const { theme } = useTheme();
-  const styles = useThemedStyles(createStyles);
+  const styles = useResponsiveThemedStyles(createStyles);
 
   return (
     <View style={styles.actionRow}>
-      <View style={styles.actionButton}>
+      <View style={[styles.actionButton, styles.actionButtonBack]}>
         <Button
           variant="secondary"
           label="Back"
@@ -82,8 +81,9 @@ function StepActions({
           fullWidth
         />
       </View>
-      <View style={styles.actionButton}>
+      <View style={[styles.actionButton, styles.actionButtonContinue]}>
         <Button
+          variant={continueVariant}
           label={continueLabel}
           onPress={onContinue}
           loading={loading && !backLoading}
@@ -95,12 +95,65 @@ function StepActions({
   );
 }
 
+function OnboardingSkeleton() {
+  const { theme } = useTheme();
+  const { colors } = theme;
+  const styles = useResponsiveThemedStyles(createStyles);
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <View style={styles.scroll}>
+        <View style={styles.shell}>
+          <View style={styles.topBar}>
+            <View style={styles.backSpacer} />
+            <Brand appIcon />
+            <View style={styles.backSpacer} />
+          </View>
+
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <View style={styles.skeletonSteps}>
+              {[0, 1, 2, 3].map(item => (
+                <View key={item} style={styles.skeletonStep}>
+                  <Skeleton width={28} height={28} radius="full" />
+                  <Skeleton width={44} height={10} radius="sm" />
+                </View>
+              ))}
+            </View>
+
+            <View style={styles.skeletonBlock}>
+              <Skeleton width="65%" height={28} radius="sm" />
+              <Skeleton width="100%" height={14} radius="sm" />
+              <Skeleton width="82%" height={14} radius="sm" />
+            </View>
+
+            <Skeleton width="100%" height={52} radius="md" />
+            <Skeleton width="100%" height={48} radius="md" />
+          </View>
+        </View>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+// Capitalizes the first letter of a string, used when defaulting a name
+// from an email address (e.g. "john@example.com" → "John").
+function capitalizeFirst(value = '') {
+  return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
+}
+
 export function OnboardingScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const { colors } = theme;
-  const styles = useThemedStyles(createStyles);
-  const componentColors = useAuthComponentColors();
+  const styles = useResponsiveThemedStyles(createStyles);
   const {
     user,
     profile,
@@ -113,13 +166,24 @@ export function OnboardingScreen() {
   const [hydrated, setHydrated] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [avatar, setAvatar] = useState(null);
+  const [savedPhotoUrl, setSavedPhotoUrl] = useState(null);
   const [pendingAvatarAsset, setPendingAvatarAsset] = useState(null);
+  const [pendingSelected, setPendingSelected] = useState(false);
+  const [photoPreviewOpen, setPhotoPreviewOpen] = useState(true);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [loadedAvatarUrl, setLoadedAvatarUrl] = useState(null);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
   const [saving, setSaving] = useState(false);
   const [pendingBack, setPendingBack] = useState(false);
   const [error, setError] = useState(null);
+  const [nameError, setNameError] = useState(null);
+
+  useEffect(() => {
+    if (step !== 4) {
+      // Re-show the skeleton the next time the finish preview is opened.
+      setLoadedAvatarUrl(null);
+    }
+  }, [step]);
 
   const firstName = useMemo(() => {
     const name =
@@ -128,12 +192,34 @@ export function OnboardingScreen() {
       user?.user_metadata?.full_name ||
       user?.email ||
       'walker';
-    return name.split(/[@\s]/)[0];
+    const base = name.split(/[@\s]/)[0];
+    return capitalizeFirst(base);
   }, [displayName, profile?.display_name, user]);
 
   const finishAvatarLoading =
     step === 4 && isAvatarUrl(avatar) && loadedAvatarUrl !== avatar;
   const avatarPreset = getAvatarPreset(avatar);
+  const photoSelected =
+    (pendingSelected && Boolean(pendingAvatarAsset)) ||
+    (!pendingSelected && isAvatarUrl(avatar));
+  const initialSelected = !pendingSelected && !avatar;
+  const photoPanelOpen = photoSelected && photoPreviewOpen;
+  const hasAvatarChoice = Boolean(pendingAvatarAsset) || Boolean(avatar);
+  const photoOptionCount =
+    (pendingAvatarAsset ? 1 : 0) + (savedPhotoUrl ? 1 : 0);
+  const avatarFillers =
+    (AVATAR_COLUMNS -
+      ((AVATAR_PRESETS.length + 1 + photoOptionCount) % AVATAR_COLUMNS)) %
+    AVATAR_COLUMNS;
+
+  const handleAvatarLoaded = () => {
+    const loadedUrl = avatar;
+
+    // Let the image paint a couple of frames before removing the skeleton.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => setLoadedAvatarUrl(loadedUrl));
+    });
+  };
   const initialLetter = (displayName || firstName || '')
     .trim()
     .charAt(0)
@@ -152,10 +238,13 @@ export function OnboardingScreen() {
     setDisplayName(
       profile.display_name ||
         user?.user_metadata?.full_name ||
-        user?.email?.split('@')[0] ||
+        capitalizeFirst(user?.email?.split('@')[0]) ||
         '',
     );
     setAvatar(profile.avatar_url || null);
+    setSavedPhotoUrl(
+      isAvatarUrl(profile.avatar_url) ? profile.avatar_url : null,
+    );
     setHydrated(true);
   }, [profile, hydrated, user]);
 
@@ -192,25 +281,28 @@ export function OnboardingScreen() {
   };
 
   const handleProfileContinue = async () => {
-    const nameError = validateFullName(displayName);
+    const validationError = validateFullName(displayName);
 
-    if (nameError) {
-      setError(nameError);
+    if (validationError) {
+      setNameError(validationError);
       return;
     }
 
+    setNameError(null);
     await goTo(3, { display_name: displayName.trim() });
   };
 
   const handleAvatarContinue = async () => {
-    if (pendingAvatarAsset) {
+    if (pendingSelected && pendingAvatarAsset) {
       setAvatarUploading(true);
       setError(null);
 
       try {
         const url = await uploadAvatar(user?.id, pendingAvatarAsset);
         setAvatar(url);
+        setSavedPhotoUrl(url);
         setPendingAvatarAsset(null);
+        setPendingSelected(false);
         await goTo(4, { avatar_url: url });
       } catch (uploadError) {
         setError(uploadError?.message ?? 'Could not upload that avatar.');
@@ -226,6 +318,7 @@ export function OnboardingScreen() {
 
   const handleSkipPhoto = async () => {
     setPendingAvatarAsset(null);
+    setPendingSelected(false);
     await goTo(4, { avatar_url: null });
   };
 
@@ -267,6 +360,8 @@ export function OnboardingScreen() {
       }
 
       setPendingAvatarAsset(asset);
+      setPendingSelected(true);
+      setPhotoPreviewOpen(true);
     } catch (pickError) {
       setError(pickError?.message ?? 'Could not add that avatar.');
     }
@@ -294,47 +389,34 @@ export function OnboardingScreen() {
   };
 
   if (profileLoading || !profile) {
+    if (!profileError) {
+      return <OnboardingSkeleton />;
+    }
+
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.center}>
-          {profileError ? (
-            <>
-              <AuthMessage>
-                {profileError.message ??
-                  'Your profile could not be loaded.'}
-              </AuthMessage>
-              <Button label="Try again" onPress={refreshProfile} />
-            </>
-          ) : (
-            <>
-              <ActivityIndicator color={colors.primary} />
-              <Text style={{ color: colors.textMuted }}>
-                Loading your profile…
-              </Text>
-            </>
-          )}
+          <AuthMessage>
+            {profileError.message ?? 'Your profile could not be loaded.'}
+          </AuthMessage>
+          <Button label="Try again" onPress={refreshProfile} />
         </View>
       </SafeAreaView>
     );
   }
 
   if (step === null) {
-    return (
-      <SafeAreaView style={styles.safe}>
-        <View style={styles.center}>
-          <ActivityIndicator color={colors.primary} />
-        </View>
-      </SafeAreaView>
-    );
+    return <OnboardingSkeleton />;
   }
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
+      <KeyboardAvoidingView behavior="padding" style={styles.safe}>
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
         <View style={styles.shell}>
           <View style={styles.topBar}>
             <View style={styles.backSpacer} />
@@ -410,13 +492,28 @@ export function OnboardingScreen() {
                 <FloatingInput
                   label="Display name"
                   value={displayName}
-                  onChangeText={setDisplayName}
+                  onChangeText={value => {
+                    setDisplayName(value);
+                    setNameError(null);
+                  }}
+                  error={nameError ?? undefined}
                   editable={!saving}
                   autoCapitalize="words"
                   autoComplete="name"
                   textContentType="name"
-                  maxLength={80}
-                  colors={componentColors}
+                  right={
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        color:
+                          displayName.length > 24
+                            ? colors.error
+                            : colors.textMuted,
+                      }}
+                    >
+                      {displayName.length}/24
+                    </Text>
+                  }
                 />
 
                 <StepActions
@@ -438,7 +535,7 @@ export function OnboardingScreen() {
                   time.
                 </Text>
 
-                {pendingAvatarAsset || isAvatarUrl(avatar) ? (
+                {photoPanelOpen ? (
                   <View
                     style={[
                       styles.uploadedAvatar,
@@ -450,12 +547,10 @@ export function OnboardingScreen() {
                   >
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Remove selected photo"
+                      accessibilityLabel="Close photo preview"
                       disabled={saving || avatarUploading}
-                      onPress={() => {
-                        setAvatar(null);
-                        setPendingAvatarAsset(null);
-                      }}
+                      hitSlop={8}
+                      onPress={() => setPhotoPreviewOpen(false)}
                       style={({ pressed }) => [
                         styles.clearAvatar,
                         {
@@ -472,7 +567,7 @@ export function OnboardingScreen() {
                       />
                     </Pressable>
 
-                    {pendingAvatarAsset ? (
+                    {pendingSelected && pendingAvatarAsset ? (
                       <Image
                         source={{ uri: pendingAvatarAsset.uri }}
                         accessibilityLabel="Selected avatar preview"
@@ -488,33 +583,39 @@ export function OnboardingScreen() {
                     <Text
                       style={[styles.avatarLabel, { color: colors.primary }]}
                     >
-                      {pendingAvatarAsset ? 'Selected photo' : 'Your photo'}
+                      Upload
                     </Text>
                   </View>
-                ) : (
-                  <ScrollView
-                    style={styles.avatarScroller}
-                    contentContainerStyle={styles.avatarGrid}
-                    nestedScrollEnabled
-                    showsVerticalScrollIndicator={false}
-                  >
+                ) : null}
+
+                <ScrollView
+                  style={[
+                    styles.avatarScroller,
+                    photoPanelOpen && styles.hidden,
+                  ]}
+                  contentContainerStyle={styles.avatarGrid}
+                  nestedScrollEnabled
+                  showsVerticalScrollIndicator={false}
+                >
+                  {pendingAvatarAsset ? (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Use your initial avatar"
+                      accessibilityLabel="Use your new photo"
                       accessibilityState={{
-                        selected: avatar === null,
+                        selected: pendingSelected,
                         disabled: saving || avatarUploading,
                       }}
                       disabled={saving || avatarUploading}
                       onPress={() => {
-                        setAvatar(null);
-                        setPendingAvatarAsset(null);
+                        setPendingSelected(true);
+                        setPhotoPreviewOpen(true);
                       }}
                       style={({ pressed }) => [
                         styles.avatarOption,
                         {
-                          borderColor:
-                            avatar === null ? colors.primary : colors.border,
+                          borderColor: pendingSelected
+                            ? colors.primary
+                            : colors.border,
                           backgroundColor: colors.surface,
                         },
                         (saving || avatarUploading) && styles.disabled,
@@ -524,120 +625,227 @@ export function OnboardingScreen() {
                       <View
                         style={[
                           styles.avatarCircle,
+                          styles.avatarPhotoCircle,
                           { backgroundColor: colors.surfaceInset },
                         ]}
                       >
-                        {initialLetter ? (
-                          <Text
-                            style={[
-                              styles.avatarInitial,
-                              {
-                                color:
-                                  avatar === null
-                                    ? colors.primary
-                                    : colors.textMuted,
-                              },
-                            ]}
-                          >
-                            {initialLetter}
-                          </Text>
-                        ) : (
-                          <Ionicons
-                            name="person-outline"
-                            size={20}
-                            color={
-                              avatar === null
-                                ? colors.primary
-                                : colors.textMuted
-                            }
-                          />
-                        )}
+                        <Image
+                          source={{ uri: pendingAvatarAsset.uri }}
+                          style={styles.avatarPhoto}
+                        />
+                      </View>
+                      <Text
+                        style={[
+                          styles.avatarLabel,
+                          {
+                            color: pendingSelected
+                              ? colors.primary
+                              : colors.textMuted,
+                          },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        Upload
+                      </Text>
+                    </Pressable>
+                  ) : null}
+
+                  {savedPhotoUrl ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Use your uploaded photo"
+                      accessibilityState={{
+                        selected:
+                          !pendingSelected && avatar === savedPhotoUrl,
+                        disabled: saving || avatarUploading,
+                      }}
+                      disabled={saving || avatarUploading}
+                      onPress={() => {
+                        setAvatar(savedPhotoUrl);
+                        setPendingSelected(false);
+                        setPhotoPreviewOpen(true);
+                      }}
+                      style={({ pressed }) => [
+                        styles.avatarOption,
+                        {
+                          borderColor:
+                            !pendingSelected && avatar === savedPhotoUrl
+                              ? colors.primary
+                              : colors.border,
+                          backgroundColor: colors.surface,
+                        },
+                        (saving || avatarUploading) && styles.disabled,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.avatarCircle,
+                          styles.avatarPhotoCircle,
+                          { backgroundColor: colors.surfaceInset },
+                        ]}
+                      >
+                        <Image
+                          source={{ uri: savedPhotoUrl }}
+                          style={styles.avatarPhoto}
+                        />
                       </View>
                       <Text
                         style={[
                           styles.avatarLabel,
                           {
                             color:
-                              avatar === null
+                              !pendingSelected && avatar === savedPhotoUrl
                                 ? colors.primary
                                 : colors.textMuted,
                           },
                         ]}
                         numberOfLines={1}
                       >
-                        You
+                        Upload
                       </Text>
                     </Pressable>
+                  ) : null}
 
-                    {AVATAR_PRESETS.map(preset => {
-                      const value = avatarPresetValue(preset.id);
-                      const selected = avatar === value;
-
-                      return (
-                        <Pressable
-                          key={preset.id}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Use ${preset.label} avatar`}
-                          accessibilityState={{
-                            selected,
-                            disabled: saving || avatarUploading,
-                          }}
-                          disabled={saving || avatarUploading}
-                          onPress={() => {
-                            setAvatar(selected ? null : value);
-                            setPendingAvatarAsset(null);
-                          }}
-                          style={({ pressed }) => [
-                            styles.avatarOption,
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Use your initial avatar"
+                    accessibilityState={{
+                      selected: initialSelected,
+                      disabled: saving || avatarUploading,
+                    }}
+                    disabled={saving || avatarUploading}
+                    onPress={() => {
+                      setAvatar(null);
+                      setPendingSelected(false);
+                    }}
+                    style={({ pressed }) => [
+                      styles.avatarOption,
+                      {
+                        borderColor:
+                          initialSelected ? colors.primary : colors.border,
+                        backgroundColor: colors.surface,
+                      },
+                      (saving || avatarUploading) && styles.disabled,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.avatarCircle,
+                        { backgroundColor: colors.surfaceInset },
+                      ]}
+                    >
+                      {initialLetter ? (
+                        <Text
+                          style={[
+                            styles.avatarInitial,
                             {
-                              borderColor: selected
-                                ? colors.primary
-                                : colors.border,
-                              backgroundColor: colors.surface,
-                            },
-                            (saving || avatarUploading) && styles.disabled,
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          <View
-                            style={[
-                              styles.avatarCircle,
-                              { backgroundColor: colors.surfaceInset },
-                            ]}
-                          >
-                            <Ionicons
-                              name={preset.icon}
-                              size={20}
-                              color={
-                                selected ? colors.primary : colors.textMuted
-                              }
-                            />
-                          </View>
-                          <Text
-                            style={[
-                              styles.avatarLabel,
-                              {
-                                color: selected
+                              color:
+                                initialSelected
                                   ? colors.primary
                                   : colors.textMuted,
-                              },
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {preset.label}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
+                            },
+                          ]}
+                        >
+                          {initialLetter}
+                        </Text>
+                      ) : (
+                        <Ionicons
+                          name="person-outline"
+                          size={20}
+                          color={
+                            initialSelected
+                              ? colors.primary
+                              : colors.textMuted
+                          }
+                        />
+                      )}
+                    </View>
+                    <Text
+                      style={[
+                        styles.avatarLabel,
+                        {
+                          color:
+                            initialSelected
+                              ? colors.primary
+                              : colors.textMuted,
+                        },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      You
+                    </Text>
+                  </Pressable>
 
-                    {Array.from({ length: AVATAR_FILLERS }, (_, index) => (
-                      <View
-                        key={`avatar-filler-${index}`}
-                        style={styles.avatarFiller}
-                      />
-                    ))}
-                  </ScrollView>
-                )}
+                  {AVATAR_PRESETS.map(preset => {
+                    const value = avatarPresetValue(preset.id);
+                    const selected = !pendingSelected && avatar === value;
+
+                    return (
+                      <Pressable
+                        key={preset.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Use ${preset.label} avatar`}
+                        accessibilityState={{
+                          selected,
+                          disabled: saving || avatarUploading,
+                        }}
+                        disabled={saving || avatarUploading}
+                        onPress={() => {
+                          setAvatar(value);
+                          setPendingSelected(false);
+                        }}
+                        style={({ pressed }) => [
+                          styles.avatarOption,
+                          {
+                            borderColor: selected
+                              ? colors.primary
+                              : colors.border,
+                            backgroundColor: colors.surface,
+                          },
+                          (saving || avatarUploading) && styles.disabled,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.avatarCircle,
+                            { backgroundColor: colors.surfaceInset },
+                          ]}
+                        >
+                          <AvatarPresetIcon
+                            preset={preset}
+                            size={20}
+                            color={
+                              selected ? colors.primary : colors.textMuted
+                            }
+                          />
+                        </View>
+                        <Text
+                          style={[
+                            styles.avatarLabel,
+                            {
+                              color: selected
+                                ? colors.primary
+                                : colors.textMuted,
+                            },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {preset.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+
+                  {Array.from({ length: avatarFillers }, (_, index) => (
+                    <View
+                      key={`avatar-filler-${index}`}
+                      style={styles.avatarFiller}
+                    />
+                  ))}
+                </ScrollView>
 
                 <Button
                   variant="secondary"
@@ -655,16 +863,14 @@ export function OnboardingScreen() {
                 <StepActions
                   onBack={handleBack}
                   backLoading={pendingBack}
-                  onContinue={handleAvatarContinue}
-                  loading={saving || avatarUploading}
-                />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  label="Skip for now"
-                  onPress={handleSkipPhoto}
-                  disabled={saving || avatarUploading}
-                  fullWidth
+                  onContinue={
+                    hasAvatarChoice ? handleAvatarContinue : handleSkipPhoto
+                  }
+                  continueLabel={hasAvatarChoice ? 'Continue' : 'Skip for now'}
+                  continueVariant={hasAvatarChoice ? 'primary' : 'ghost'}
+                  loading={
+                    hasAvatarChoice ? saving || avatarUploading : saving
+                  }
                 />
               </View>
             ) : null}
@@ -691,8 +897,8 @@ export function OnboardingScreen() {
                         name={displayName || firstName}
                         size={52}
                         glyph={
-                          <Ionicons
-                            name={avatarPreset.icon}
+                          <AvatarPresetIcon
+                            preset={avatarPreset}
                             size={23}
                             color={colors.text}
                           />
@@ -703,7 +909,7 @@ export function OnboardingScreen() {
                         avatar={avatar}
                         name={displayName}
                         size={52}
-                        onLoad={() => setLoadedAvatarUrl(avatar)}
+                        onLoad={handleAvatarLoaded}
                         onError={() => {
                           setLoadedAvatarUrl(avatar);
                           setFailedAvatarUrl(avatar);
@@ -747,12 +953,13 @@ export function OnboardingScreen() {
             <AuthMessage>{error}</AuthMessage>
           </View>
         </View>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-const createStyles = ({ colors }) =>
+const createStyles = ({ colors }, responsive) =>
   StyleSheet.create({
     safe: {
       flex: 1,
@@ -760,14 +967,27 @@ const createStyles = ({ colors }) =>
     },
     scroll: {
       flexGrow: 1,
-      padding: spacing.lg,
+      paddingHorizontal: responsive.gutter,
+      paddingVertical: responsive.isLandscape ? spacing.md : spacing.lg,
       justifyContent: 'center',
     },
     shell: {
       width: '100%',
-      maxWidth: 620,
+      maxWidth: Math.min(620, responsive.contentWidth),
       alignSelf: 'center',
-      gap: spacing.lg,
+      gap: responsive.sectionGap,
+    },
+    skeletonSteps: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+    },
+    skeletonStep: {
+      flex: 1,
+      alignItems: 'center',
+      gap: spacing.xs,
+    },
+    skeletonBlock: {
+      gap: spacing.sm,
     },
     topBar: {
       flexDirection: 'row',
@@ -778,36 +998,50 @@ const createStyles = ({ colors }) =>
     backSpacer: {
       width: 38,
       height: 38,
+      flexShrink: 1,
     },
     card: {
       borderWidth: 1,
       borderRadius: 20,
-      padding: spacing.lg,
-      gap: spacing.md,
+      padding: responsive.isCompact ? spacing.md : spacing.lg,
+      gap: responsive.cardGap,
     },
     step: {
-      gap: spacing.md,
+      gap: responsive.cardGap,
     },
     actionRow: {
+      width: '100%',
       flexDirection: 'row',
+      flexWrap: 'nowrap',
+      alignItems: 'stretch',
       gap: spacing.sm,
     },
     actionButton: {
-      flex: 1,
+      minWidth: 0,
+    },
+    actionButtonBack: {
+      flexGrow: 35,
+      flexShrink: 1,
+      flexBasis: 0,
+    },
+    actionButtonContinue: {
+      flexGrow: 65,
+      flexShrink: 1,
+      flexBasis: 0,
     },
     progressSteps: {
       marginBottom: spacing.md,
     },
     stepTitle: {
-      fontSize: fontSizes.xxl,
-      lineHeight: 36,
+      fontSize: responsive.font(fontSizes.xxl),
+      lineHeight: responsive.font(36),
       fontWeight: fontWeights.bold,
       letterSpacing: -0.5,
     },
     stepBody: {
       marginTop: -spacing.sm,
-      fontSize: fontSizes.md,
-      lineHeight: 22,
+      fontSize: responsive.font(fontSizes.md),
+      lineHeight: responsive.font(22),
     },
     bulletList: {
       gap: spacing.sm,
@@ -828,7 +1062,7 @@ const createStyles = ({ colors }) =>
       fontWeight: fontWeights.semibold,
     },
     avatarScroller: {
-      height: 220,
+      height: responsive.isTabletUp ? 240 : responsive.isCompact ? 170 : 190,
       borderWidth: 1,
       borderRadius: 14,
       backgroundColor: colors.surfaceInset,
@@ -841,7 +1075,7 @@ const createStyles = ({ colors }) =>
       padding: spacing.sm,
     },
     avatarOption: {
-      flexBasis: '22%',
+      flexBasis: responsive.isTabletUp ? '13%' : '22%',
       flexGrow: 1,
       minWidth: 0,
       alignItems: 'center',
@@ -852,7 +1086,7 @@ const createStyles = ({ colors }) =>
       paddingHorizontal: spacing.xs,
     },
     avatarFiller: {
-      flexBasis: '22%',
+      flexBasis: responsive.isTabletUp ? '13%' : '22%',
       flexGrow: 1,
       minWidth: 0,
     },
@@ -867,6 +1101,13 @@ const createStyles = ({ colors }) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
+    avatarPhotoCircle: {
+      overflow: 'hidden',
+    },
+    avatarPhoto: {
+      width: '100%',
+      height: '100%',
+    },
     avatarInitial: {
       fontSize: 16,
       lineHeight: 20,
@@ -876,11 +1117,12 @@ const createStyles = ({ colors }) =>
       alignSelf: 'center',
       alignItems: 'center',
       gap: spacing.sm,
-      minWidth: 200,
+      minWidth: 0,
+      maxWidth: '100%',
       borderWidth: 1,
       borderRadius: 20,
       paddingVertical: spacing.lg,
-      paddingHorizontal: spacing.xl,
+      paddingHorizontal: responsive.isCompact ? spacing.md : spacing.xl,
     },
     uploadedAvatarImage: {
       width: 84,
@@ -892,9 +1134,9 @@ const createStyles = ({ colors }) =>
       top: spacing.sm,
       right: spacing.sm,
       zIndex: 1,
-      width: 28,
-      height: 28,
-      borderRadius: 14,
+      width: Math.max(32, responsive.touchTarget - 16),
+      height: Math.max(32, responsive.touchTarget - 16),
+      borderRadius: Math.max(16, responsive.touchTarget / 2 - 8),
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 1,
@@ -912,6 +1154,7 @@ const createStyles = ({ colors }) =>
       position: 'absolute',
       top: 0,
       left: 0,
+      zIndex: 1,
     },
     summaryText: {
       flex: 1,
@@ -934,4 +1177,10 @@ const createStyles = ({ colors }) =>
     disabled: {
       opacity: 0.5,
     },
+    hidden: {
+      display: 'none',
+    },
   });
+
+
+
