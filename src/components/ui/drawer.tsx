@@ -804,7 +804,7 @@ export function ProfileAvatar({ name, src, size, status, glyph, admin = false, l
           fontWeight: '700',
           letterSpacing: 0.1,
           textAlign: 'center'
-        }, ff]}>{level}</Text>
+        }, ff]}>Lv. {level}</Text>
           </View>
         </View> : admin ? <View pointerEvents="none" style={{
       position: 'absolute',

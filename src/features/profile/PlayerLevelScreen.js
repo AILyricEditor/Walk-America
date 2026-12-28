@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useRef } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 
 import {
   AnimatedNumber,
@@ -9,24 +9,24 @@ import {
   Badge,
   Button,
   Card,
-  Divider,
   ProgressBar,
   Screen,
   SectionHeading,
   Skeleton,
   StatCard,
 } from '../../components';
+import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { useSectionBack } from '../../hooks/useSectionBack';
-import { formatDate } from '../../lib/dateFormat';
 import { useAuth } from '../../providers/AuthProvider';
 import {
   useResponsiveThemedStyles,
   useTheme,
 } from '../../providers/ThemeProvider';
 import { useResponsive } from '../../responsive';
-import { fontSizes, fontWeights, radii, spacing } from '../../theme';
+import { fontSizes, fontWeights, spacing } from '../../theme';
 import { formatNumber } from '../analytics/stepHistory';
 import { ProfileAvatar } from './ProfileAvatar';
+import { expRequiredForLevel } from './progressionApi';
 import { useProgression } from './useProgression';
 
 /**
@@ -71,17 +71,30 @@ export function PlayerLevelScreen() {
     user?.email ||
     'Walker';
 
-  const history = useMemo(() => {
+  // The full ladder: Level 1 up to 10 levels above the current level.
+  // Reached levels are green, upcoming ones grey; EXP figures come from
+  // the centralized progression settings via expRequiredForLevel.
+  const levelRows = useMemo(() => {
     if (!progression) {
       return [];
     }
-    // Newest first, one row per level (the table enforces uniqueness; this
-    // also dedupes defensively so the list never repeats a level).
-    const byLevel = new Map();
-    for (const entry of progression.levelHistory ?? []) {
-      byLevel.set(entry.level, entry);
-    }
-    return [...byLevel.values()].sort((a, b) => b.level - a.level);
+    const lastLevel = progression.currentLevel + 10;
+
+    return Array.from({ length: lastLevel }, (_, index) => {
+      const level = index + 1;
+      const cumulativeExp = expRequiredForLevel(level, progression.settings);
+      const previousCumulativeExp = expRequiredForLevel(
+        level - 1,
+        progression.settings,
+      );
+      return {
+        level,
+        isCurrent: level === progression.currentLevel,
+        isReached: level <= progression.currentLevel,
+        expToReach: cumulativeExp - previousCumulativeExp,
+        totalExp: cumulativeExp,
+      };
+    });
   }, [progression]);
 
   const progressPercent = progression
@@ -195,88 +208,58 @@ export function PlayerLevelScreen() {
         </View>
 
         <View style={styles.section}>
-          <SectionHeading
-            title="Level history"
-            description="Levels you've reached, newest first."
-          />
-          {history.length ? (
-            <Card style={styles.historyCard}>
-              {history.map((entry, index) => {
-                const isCurrent = entry.level === progression.currentLevel;
-                return (
-                  <View key={entry.id}>
-                    {index > 0 ? <Divider style={styles.historyDivider} /> : null}
-                    <View style={styles.historyRow}>
+          <SectionHeading title="Level progress" />
+          <Card style={styles.historyCard}>
+            {levelRows.map((row, index) => {
+              const isLast = index === levelRows.length - 1;
+              return (
+                <View key={row.level} style={styles.historyRow}>
+                  {/* Vertical steps rail, styled like the onboarding
+                      ProgressSteps: numbered node with a connector line
+                      running down to the next level. */}
+                  <View style={styles.historyRail}>
+                    <HistoryNode row={row} />
+                    {!isLast ? (
                       <View
                         style={[
-                          styles.historyTile,
+                          styles.historyLine,
                           {
-                            backgroundColor: isCurrent
-                              ? colors.primary
-                              : colors.surfaceInset,
+                            backgroundColor:
+                              levelRows[index + 1].isReached
+                                ? colors.primary
+                                : colors.border,
                           },
                         ]}
-                      >
-                        <Text
-                          style={[
-                            styles.historyTileText,
-                            isCurrent && { color: colors.onPrimary },
-                          ]}
-                        >
-                          {entry.level}
-                        </Text>
-                      </View>
-                      <View style={styles.historyText}>
-                        <Text style={styles.historyTitle}>
-                          Level {entry.level}
-                        </Text>
-                        <Text style={textStyles.caption}>
-                          {entry.reachedAt
-                            ? `Reached ${formatDate(entry.reachedAt) ?? entry.reachedAt}`
-                            : 'Date reached not recorded'}
-                        </Text>
-                      </View>
-                      {isCurrent ? (
-                        <Badge label="Current" tone="primary" />
-                      ) : null}
-                    </View>
+                      />
+                    ) : null}
                   </View>
-                );
-              })}
-            </Card>
-          ) : (
-            <Card style={styles.card}>
-              <Text style={textStyles.bodyMuted}>
-                You haven't levelled up yet. Reach{' '}
-                {formatNumber(progression.expRequiredForNextLevel)} total EXP
-                to unlock Level {nextLevel} — your level-ups will appear here.
-              </Text>
-            </Card>
-          )}
-        </View>
 
-        <View style={styles.section}>
-          <SectionHeading title="How EXP works" />
-          <Card style={styles.card}>
-            <View style={styles.explainerRow}>
-              <View
-                style={[
-                  styles.explainerIcon,
-                  { backgroundColor: colors.surfaceInset },
-                ]}
-              >
-                <Ionicons
-                  name="flash"
-                  size={18}
-                  color={colors.primaryHighlight}
-                />
-              </View>
-              <Text style={[textStyles.body, styles.explainerText]}>
-                Completing achievements awards EXP. Every achievement you earn
-                adds its EXP reward to your total and moves you closer to
-                your next player level.
-              </Text>
-            </View>
+                  <View style={styles.historyText}>
+                    <Text
+                      style={[
+                        styles.historyTitle,
+                        !row.isReached && { color: colors.textMuted },
+                      ]}
+                    >
+                      Level {row.level}
+                    </Text>
+                    <Text style={textStyles.caption}>
+                      {row.level === 1
+                        ? 'Starting level'
+                        : `${formatNumber(row.expToReach)} EXP · ${formatNumber(row.totalExp)} total`}
+                    </Text>
+                  </View>
+
+                  {row.isCurrent ? (
+                    <Badge
+                      label="Current"
+                      tone="primary"
+                      style={styles.currentBadge}
+                    />
+                  ) : null}
+                </View>
+              );
+            })}
           </Card>
         </View>
       </>
@@ -285,14 +268,88 @@ export function PlayerLevelScreen() {
 
   return (
     <Screen scrollable header={<AppHeader onBack={goBack} />}>
-      <View style={styles.content}>
-        <SectionHeading
-          title="Player Level"
-          description="Your level, EXP progress and level history."
-        />
-        {body}
-      </View>
+      <View style={styles.content}>{body}</View>
     </Screen>
+  );
+}
+
+/**
+ * One numbered step node on the progress rail. The current level's node
+ * carries a soft pulse: a halo ring repeatedly expands outward and fades
+ * (same motion as the level-up dialog), disabled for reduced motion.
+ */
+function HistoryNode({ row }) {
+  const { theme } = useTheme();
+  const { colors } = theme;
+  const styles = useResponsiveThemedStyles(createStyles);
+  const reduceMotion = useReduceMotion();
+  const pulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!row.isCurrent || reduceMotion) {
+      return undefined;
+    }
+    const animation = Animated.loop(
+      Animated.timing(pulse, {
+        toValue: 1,
+        duration: 1800,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [row.isCurrent, reduceMotion, pulse]);
+
+  const haloScale = pulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.45],
+  });
+  const haloOpacity = pulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.55, 0],
+  });
+
+  return (
+    <View style={styles.historyNodeWrap}>
+      {row.isCurrent ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.historyNodeHalo,
+            {
+              borderColor: colors.primaryHighlight,
+              opacity: reduceMotion ? 0.35 : haloOpacity,
+              transform: [{ scale: reduceMotion ? 1.18 : haloScale }],
+            },
+          ]}
+        />
+      ) : null}
+      <View
+        style={[
+          styles.historyNode,
+          {
+            backgroundColor: row.isReached
+              ? colors.primary
+              : colors.surfaceInset,
+            borderColor: row.isCurrent
+              ? colors.primaryHighlight
+              : 'transparent',
+          },
+        ]}
+      >
+        <Text
+          style={[
+            styles.historyNodeText,
+            row.isReached
+              ? { color: colors.onPrimary }
+              : { color: colors.textMuted },
+          ]}
+        >
+          {row.level}
+        </Text>
+      </View>
+    </View>
   );
 }
 
@@ -316,6 +373,8 @@ const createStyles = ({ colors }, responsive) =>
   StyleSheet.create({
     content: {
       gap: spacing.lg,
+      // Clear separation from the AppHeader above the scroll content.
+      paddingTop: spacing.lg,
     },
     card: {
       gap: spacing.md,
@@ -385,54 +444,65 @@ const createStyles = ({ colors }, responsive) =>
       gap: spacing.md,
     },
     historyCard: {
-      paddingVertical: spacing.xs,
-    },
-    historyDivider: {
-      marginLeft: spacing.md + 40 + spacing.md,
+      paddingVertical: spacing.md,
     },
     historyRow: {
       flexDirection: 'row',
-      alignItems: 'center',
+      alignItems: 'stretch',
       gap: spacing.md,
       paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm + 2,
     },
-    historyTile: {
-      width: 40,
-      height: 40,
-      borderRadius: radii.md,
+    historyRail: {
+      width: 34,
+      alignItems: 'center',
+    },
+    historyNodeWrap: {
+      width: 34,
+      height: 34,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    historyTileText: {
-      fontSize: fontSizes.md,
+    historyNodeHalo: {
+      position: 'absolute',
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      borderWidth: 2,
+    },
+    historyNode: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      borderWidth: 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    historyNodeText: {
+      fontSize: fontSizes.sm,
       fontWeight: fontWeights.bold,
-      color: colors.primary,
+      includeFontPadding: false,
+    },
+    historyLine: {
+      flex: 1,
+      width: 3,
+      minHeight: 18,
+      marginVertical: 5,
+      borderRadius: 2,
     },
     historyText: {
       flex: 1,
       minWidth: 0,
       gap: 2,
+      justifyContent: 'center',
+      paddingBottom: spacing.md,
+    },
+    currentBadge: {
+      alignSelf: 'center',
     },
     historyTitle: {
       fontSize: fontSizes.md,
       fontWeight: fontWeights.semibold,
       color: colors.text,
-    },
-    explainerRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-    },
-    explainerIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    explainerText: {
-      flex: 1,
     },
     skeleton: {
       gap: spacing.lg,

@@ -52,21 +52,16 @@ export function LevelUpDialog({ entry, position, total, error, onDismiss }) {
     });
     entranceAnimation.start();
 
+    // Expand outward while fading, then restart: Animated.loop resets the
+    // value to 0 each iteration, giving a fresh pulse rather than
+    // expanding back inward.
     const pulseAnimation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, {
-          toValue: 1,
-          duration: 1500,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulse, {
-          toValue: 0,
-          duration: 1500,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ]),
+      Animated.timing(pulse, {
+        toValue: 1,
+        duration: 1800,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
     );
     pulseAnimation.start();
 
@@ -85,11 +80,11 @@ export function LevelUpDialog({ entry, position, total, error, onDismiss }) {
   const emblemOpacity = reduceMotion ? 1 : entrance;
   const glowScale = pulse.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.92, 1.22],
+    outputRange: [1, 1.35],
   });
   const glowOpacity = pulse.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.5, 0.05],
+    outputRange: [0.55, 0],
   });
 
   return (

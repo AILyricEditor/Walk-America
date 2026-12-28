@@ -175,7 +175,7 @@ export function ProfileAvatar({
               },
             ]}
           >
-            {Number(currentLevel)}
+            Lv. {Number(currentLevel)}
           </Text>
         </View>
       </View>
