@@ -20,33 +20,37 @@ const AVAILABILITY = {
   UNAVAILABLE: 'unavailable',
 };
 
-function InstructionStep({ number, title, body, imageLabel }) {
+function InstructionStep({ number, title, body, imageLabel, isLast = false }) {
   const { theme } = useTheme();
   const { colors, textStyles } = theme;
   const styles = useResponsiveThemedStyles(createStyles);
 
   return (
     <View style={styles.instructionStep}>
-      <View style={styles.instructionHeader}>
+      <View style={styles.stepRail}>
         <View style={[styles.stepNumber, { backgroundColor: colors.surfaceInset, borderColor: colors.border }]}>
           <Text style={[styles.stepNumberText, { color: colors.primary }]}>{number}</Text>
         </View>
-        <Text style={[styles.instructionTitle, { color: colors.text }]}>{title}</Text>
+        {!isLast ? <View style={[styles.stepConnector, { backgroundColor: colors.border }]} /> : null}
       </View>
-      <Text style={[textStyles.caption, styles.instructionBody]}>{body}</Text>
-      <View
-        style={[
-          styles.imagePlaceholder,
-          { backgroundColor: colors.surfaceInset, borderColor: colors.border },
-        ]}
-      >
-        <Ionicons name="image-outline" size={22} color={colors.textMuted} />
-        <Text style={[styles.imagePlaceholderLabel, { color: colors.textMuted }]}>
-          {imageLabel}
-        </Text>
-        <Text style={[styles.imagePlaceholderHint, { color: colors.textMuted }]}>
-          Screenshot placeholder (replace in code)
-        </Text>
+
+      <View style={styles.stepContent}>
+        <Text style={[styles.instructionTitle, { color: colors.text }]}>{title}</Text>
+        <Text style={[textStyles.caption, styles.instructionBody]}>{body}</Text>
+        <View
+          style={[
+            styles.imagePlaceholder,
+            { backgroundColor: colors.surfaceInset, borderColor: colors.border },
+          ]}
+        >
+          <Ionicons name="image-outline" size={22} color={colors.textMuted} />
+          <Text style={[styles.imagePlaceholderLabel, { color: colors.textMuted }]}>
+            {imageLabel}
+          </Text>
+          <Text style={[styles.imagePlaceholderHint, { color: colors.textMuted }]}>
+            Screenshot placeholder (replace in code)
+          </Text>
+        </View>
       </View>
     </View>
   );
@@ -199,12 +203,7 @@ export function HealthConnectOnboardingStep() {
         />
 
         {tutorialApp === 'samsung' ? (
-          <>
-            <Text style={[textStyles.caption, { color: colors.textMuted }]}>
-              If your steps come from Samsung Health or a Galaxy Watch, connect Samsung Health to
-              Health Connect first. Menu names can vary by Samsung Health version.
-            </Text>
-
+          <View style={styles.stepList}>
             <InstructionStep
               number="1"
               title="Open Samsung Health"
@@ -234,16 +233,13 @@ export function HealthConnectOnboardingStep() {
               title="Return to Walk the World"
               body="Come back here and tap Connect Steps. If permission was already granted, this step will show as connected."
               imageLabel="Walk the World Health Connect connection screen"
+              isLast
             />
-          </>
+          </View>
         ) : null}
 
         {tutorialApp === 'google_fit' ? (
-          <>
-            <Text style={[textStyles.caption, { color: colors.textMuted }]}>
-              Connect Google Fit to Health Connect so Walk the World can read your steps.
-            </Text>
-
+          <View style={styles.stepList}>
             <InstructionStep
               number="1"
               title="Open Google Fit"
@@ -267,16 +263,13 @@ export function HealthConnectOnboardingStep() {
               title="Return to Walk the World"
               body="Come back here and tap Connect Steps."
               imageLabel="Walk the World Health Connect connection screen"
+              isLast
             />
-          </>
+          </View>
         ) : null}
 
         {tutorialApp === 'other' ? (
-          <>
-            <Text style={[textStyles.caption, { color: colors.textMuted }]}>
-              Most step-tracking apps can share steps through Health Connect.
-            </Text>
-
+          <View style={styles.stepList}>
             <InstructionStep
               number="1"
               title="Open your health app"
@@ -300,8 +293,9 @@ export function HealthConnectOnboardingStep() {
               title="Return to Walk the World"
               body="Come back here and tap Connect Steps."
               imageLabel="Walk the World Health Connect connection screen"
+              isLast
             />
-          </>
+          </View>
         ) : null}
       </View>
     </View>
@@ -363,17 +357,23 @@ const createStyles = ({ colors }) =>
       gap: spacing.md,
       marginTop: spacing.sm,
     },
+    stepList: {
+      gap: 0,
+    },
+    stepIntro: {
+      marginBottom: spacing.md,
+    },
     instructionsTitle: {
       fontSize: fontSizes.lg,
       fontWeight: fontWeights.semibold,
     },
     instructionStep: {
-      gap: spacing.xs,
-    },
-    instructionHeader: {
       flexDirection: 'row',
-      alignItems: 'center',
       gap: spacing.sm,
+    },
+    stepRail: {
+      width: 28,
+      alignItems: 'center',
     },
     stepNumber: {
       width: 28,
@@ -382,6 +382,17 @@ const createStyles = ({ colors }) =>
       borderWidth: 1,
       alignItems: 'center',
       justifyContent: 'center',
+      marginTop: 0,
+    },
+    stepConnector: {
+      width: 2,
+      flex: 1,
+      borderRadius: 1,
+    },
+    stepContent: {
+      flex: 1,
+      gap: spacing.xs,
+      paddingBottom: spacing.md,
     },
     stepNumberText: {
       fontSize: fontSizes.sm,
@@ -390,13 +401,13 @@ const createStyles = ({ colors }) =>
     instructionTitle: {
       fontSize: fontSizes.md,
       fontWeight: fontWeights.semibold,
-      flex: 1,
+      flexShrink: 1,
     },
     instructionBody: {
-      marginLeft: 36,
+      marginLeft: 0,
     },
     imagePlaceholder: {
-      marginLeft: 36,
+      marginLeft: 0,
       minHeight: 140,
       borderRadius: radii.md,
       borderWidth: 1,

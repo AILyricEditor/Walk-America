@@ -26,7 +26,6 @@ import { Brand } from '../../components/Brand';
 import { useAuth } from '../../providers/AuthProvider';
 import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
 import { fontSizes, fontWeights, spacing } from '../../theme';
-import { ProfileAvatar as DrawerProfileAvatar } from '../../components/ui/drawer';
 import { AuthMessage } from '../auth/AuthLayout';
 import { validateFullName } from '../auth/validation';
 import { AvatarPresetIcon } from '../profile/AvatarPresetIcon';
@@ -210,7 +209,7 @@ export function OnboardingScreen() {
     Boolean(pendingAvatarAsset) || isAvatarUrl(avatar) || isAvatarUrl(savedPhotoUrl);
   const avatarFillers =
     (AVATAR_COLUMNS -
-      ((AVATAR_PRESETS.length + 1 + (hasUploadedPhoto ? 1 : 0)) % AVATAR_COLUMNS)) %
+      ((AVATAR_PRESETS.length + 2 + (hasUploadedPhoto ? 1 : 0)) % AVATAR_COLUMNS)) %
     AVATAR_COLUMNS;
 
   const handleAvatarLoaded = () => {
@@ -615,6 +614,46 @@ export function OnboardingScreen() {
                               </Text>
                             </Pressable>
                           ) : null}
+
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Use initial avatar"
+                            accessibilityState={{ selected: initialSelected, disabled: saving || avatarUploading }}
+                            disabled={saving || avatarUploading}
+                            onPress={() => {
+                              setAvatar(null);
+                              setPendingSelected(false);
+                            }}
+                            style={({ pressed }) => [
+                              styles.avatarOption,
+                              {
+                                borderColor: initialSelected ? colors.primary : colors.border,
+                                backgroundColor: colors.surface,
+                              },
+                              (saving || avatarUploading) && styles.disabled,
+                              pressed && styles.pressed,
+                            ]}
+                          >
+                            <View
+                              style={[
+                                styles.avatarCircle,
+                                { backgroundColor: colors.surfaceInset },
+                              ]}
+                            >
+                              <Text style={[styles.avatarInitial, { color: initialSelected ? colors.primary : colors.textMuted }]}>
+                                {initialLetter}
+                              </Text>
+                            </View>
+                            <Text
+                              style={[
+                                styles.avatarLabel,
+                                { color: initialSelected ? colors.primary : colors.textMuted },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              Letter
+                            </Text>
+                          </Pressable>
                         </>
                       );
                     })()}
@@ -722,36 +761,17 @@ export function OnboardingScreen() {
 
                 <Card variant="feature" style={styles.summary}>
                   <View style={styles.summaryAvatar}>
-                    {!avatar || failedAvatarUrl === avatar ? (
-                      <DrawerProfileAvatar
-                        name={displayName || firstName}
-                        size={52}
-                      />
-                    ) : avatarPreset ? (
-                      <DrawerProfileAvatar
-                        name={displayName || firstName}
-                        size={52}
-                        glyph={
-                          <AvatarPresetIcon
-                            preset={avatarPreset}
-                            size={23}
-                            color={colors.text}
-                          />
-                        }
-                      />
-                    ) : (
-                      <ProfileAvatar
-                        avatar={avatar}
-                        name={displayName}
-                        size={52}
-                        onLoad={handleAvatarLoaded}
-                        onError={() => {
-                          setLoadedAvatarUrl(avatar);
-                          setFailedAvatarUrl(avatar);
-                        }}
-                        style={{ opacity: finishAvatarLoading ? 0 : 1 }}
-                      />
-                    )}
+                    <ProfileAvatar
+                      avatar={!avatar || failedAvatarUrl === avatar ? null : avatar}
+                      name={displayName || firstName}
+                      size={52}
+                      onLoad={isAvatarUrl(avatar) && !avatarPreset && !failedAvatarUrl ? handleAvatarLoaded : undefined}
+                      onError={isAvatarUrl(avatar) && !avatarPreset ? () => {
+                        setLoadedAvatarUrl(avatar);
+                        setFailedAvatarUrl(avatar);
+                      } : undefined}
+                      style={finishAvatarLoading ? { opacity: 0 } : undefined}
+                    />
                     {finishAvatarLoading ? (
                       <Skeleton
                         width={52}
