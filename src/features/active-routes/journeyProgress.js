@@ -1,9 +1,9 @@
-import { METERS_PER_MILE } from '../saved-routes/savedRouteMapping';
-import { DEFAULT_STRIDE_LENGTH_METERS, stepsToMeters } from '../health/walkingStats';
-import { startOfLocalDay } from '../health/validation';
-import { buildRouteProgress } from './routeProgressGeometry';
+﻿import { METERS_PER_MILE } from '../saved-routes/savedRouteMapping.js';
+import { DEFAULT_STRIDE_LENGTH_METERS, stepsToMeters } from '../health/walkingStats.js';
+import { startOfLocalDay } from '../health/validation.js';
+import { buildRouteProgress } from './routeProgressGeometry.js';
 
-export { formatStepCount } from '../health/walkingStats';
+export { formatStepCount } from '../health/walkingStats.js';
 
 /**
  * Health Connect journey progress helpers.
@@ -194,3 +194,4 @@ export function findCompletableJourney(
 
   return match ?? null;
 }
+

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Maps walked distance onto the pedestrian route geometry stored in a
  * journey's route_snapshot. Pure math only (no React Native imports), so the
  * same helpers run on native, web, and in plain Node verification scripts.
@@ -332,3 +332,4 @@ export function buildRouteProgress(
     },
   };
 }
+

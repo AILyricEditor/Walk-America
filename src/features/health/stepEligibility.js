@@ -1,4 +1,4 @@
-﻿import { parseDateString, toIsoTimestamp, toLocalDateString } from './validation';
+﻿import { parseDateString, toIsoTimestamp, toLocalDateString } from './validation.js';
 
 /**
  * Account-creation eligibility rules for Health Connect step data.
@@ -131,3 +131,4 @@ export function startOfLocalDayIso(dateString) {
   const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   return start.toISOString();
 }
+

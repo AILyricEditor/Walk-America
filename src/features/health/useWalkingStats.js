@@ -1,5 +1,5 @@
-﻿import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+﻿import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { useAuth } from '../../providers/AuthProvider';
@@ -111,6 +111,7 @@ export function useWalkingStats(today) {
   const { profile } = useAuth();
   const createdAt = profile?.created_at ?? null;
   const { simulateStepsEnabled } = useHealthSettings();
+  const queryClient = useQueryClient();
   const [availability, setAvailability] = useState({
     status: AVAILABILITY.CHECKING,
     message: null,
@@ -118,6 +119,7 @@ export function useWalkingStats(today) {
   const [permission, setPermission] = useState(PERMISSION.CHECKING);
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState(null);
+  const wasCanReadRef = useRef(false);
 
   const checkConnection = useCallback(async () => {
     try {
@@ -184,6 +186,14 @@ export function useWalkingStats(today) {
     availability.status === AVAILABILITY.READY &&
     permission === PERMISSION.GRANTED;
 
+  useEffect(() => {
+    const wasCanRead = wasCanReadRef.current;
+    wasCanReadRef.current = canRead;
+    if (canRead && !wasCanRead) {
+      queryClient.invalidateQueries({ queryKey: ['health', 'walking-stats'] });
+    }
+  }, [canRead, queryClient]);
+
   // Evaluate real Health Connect lifetime totals for step achievements.
   // No-ops when signed out, unavailable, permission denied, or simulated.
   useStepAchievementAwards({ canReadRealSteps, createdAt });
@@ -204,10 +214,8 @@ export function useWalkingStats(today) {
 
   const refresh = useCallback(() => {
     checkConnection();
-    if (canRead) {
-      refetch();
-    }
-  }, [checkConnection, canRead, refetch]);
+    queryClient.invalidateQueries({ queryKey: ['health', 'walking-stats'] });
+  }, [checkConnection, queryClient]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {

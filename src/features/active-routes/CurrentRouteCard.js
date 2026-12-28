@@ -35,6 +35,18 @@ import { JourneyPlaceRow } from './JourneyPlaceRow';
 import { JourneyProgressBar } from './JourneyProgressBar';
 import { JOURNEY_PROGRESS_STATE } from './journeyProgress';
 
+function formatSyncTime(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 function ProgressLegend() {
   const { theme } = useTheme();
   const { textStyles } = theme;
@@ -216,6 +228,15 @@ export function CurrentRouteCard({
             </View>
             <JourneyProgressBar progressState={progressState} />
             <ProgressLegend />
+            {progressState.cached ? (
+              <Text style={textStyles.caption}>
+                Previously synchronized
+                {progressState.syncedAt
+                  ? ` • Last synced ${formatSyncTime(progressState.syncedAt)}`
+                  : ''}
+                . Reconnect Health Connect for fresh data.
+              </Text>
+            ) : null}
             {progressState.segments ? (
               <View style={styles.mapContainer}>
                 <MapRenderer

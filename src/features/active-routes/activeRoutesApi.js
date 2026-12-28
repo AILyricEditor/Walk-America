@@ -1,4 +1,4 @@
-import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+﻿import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import {
   ACTIVE_ROUTE_STATUS,
   FINISHED_ROUTE_STATUSES,
@@ -224,5 +224,42 @@ export async function completeActiveRoute(id, finalDistanceMeters = null) {
 
   const row = Array.isArray(data) ? data[0] : data;
 
+  return row ? mapActiveRouteRow(row) : null;
+}
+
+/**
+ * Replaces a journey's progress snapshot with the latest real Health Connect
+ * aggregate. Server-side RPC enforces owner/active checks and ignores stale
+ * (older synced_at) updates.
+ */
+export async function syncActiveRouteProgress({
+  id,
+  stepsTotal,
+  distanceMetersTotal,
+  syncedAt,
+}) {
+  const client = requireClient();
+  const steps = Number(stepsTotal);
+  const distance = Number(distanceMetersTotal);
+
+  if (!Number.isFinite(steps) || steps < 0) {
+    throw new Error('stepsTotal must be a non-negative number.');
+  }
+  if (!Number.isFinite(distance) || distance < 0) {
+    throw new Error('distanceMetersTotal must be a non-negative number.');
+  }
+
+  const { data, error } = await client.rpc('sync_active_route_progress', {
+    p_active_route_id: id,
+    p_steps_total: Math.round(steps),
+    p_distance_meters_total: distance,
+    p_synced_at: syncedAt ?? new Date().toISOString(),
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const row = Array.isArray(data) ? data[0] : data;
   return row ? mapActiveRouteRow(row) : null;
 }

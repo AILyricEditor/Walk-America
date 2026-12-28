@@ -1,5 +1,6 @@
 import { readDistanceBetween, readStepsBetween } from './health';
 import { readSimulatedStepsBetween } from './simulatedSteps';
+import { normalizeCreatedAt } from './stepEligibility';
 import { stepsToMeters } from './walkingStats';
 
 /**
@@ -21,10 +22,19 @@ export const ACTIVITY_SOURCE = Object.freeze({
  * without Health Connect) fall back to the existing stride-based conversion.
  * The step read stays authoritative for whether data exists at all.
  */
+function clampStartToCreatedAt(startTime, createdAt) {
+  const createdAtIso = normalizeCreatedAt(createdAt);
+  if (!createdAtIso) {
+    return startTime;
+  }
+
+  return createdAtIso > startTime ? createdAtIso : startTime;
+}
+
 export async function readActivityBetween(
   startTime,
   endTime,
-  { simulate = false, strideLengthMeters } = {},
+  { simulate = false, strideLengthMeters, createdAt = null } = {},
 ) {
   if (simulate) {
     const result = await readSimulatedStepsBetween(startTime, endTime);
@@ -38,11 +48,24 @@ export async function readActivityBetween(
     };
   }
 
-  const stepsResult = await readStepsBetween(startTime, endTime);
+  const effectiveStart = clampStartToCreatedAt(startTime, createdAt);
+  if (new Date(endTime).getTime() <= new Date(effectiveStart).getTime()) {
+    return {
+      startTime: effectiveStart,
+      endTime,
+      steps: null,
+      distanceMeters: null,
+      distanceSource: 'estimated',
+      source: ACTIVITY_SOURCE.HEALTH_CONNECT,
+      eligibility: 'ineligible',
+    };
+  }
+
+  const stepsResult = await readStepsBetween(effectiveStart, endTime);
   let distanceMeters = null;
 
   try {
-    const distanceResult = await readDistanceBetween(startTime, endTime);
+    const distanceResult = await readDistanceBetween(effectiveStart, endTime);
     distanceMeters = distanceResult?.meters ?? null;
   } catch (error) {
     // A failed distance read must never hide step-based progress.

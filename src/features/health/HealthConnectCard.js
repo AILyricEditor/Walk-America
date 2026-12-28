@@ -1,6 +1,6 @@
 ﻿import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Image, StyleSheet, Text, View } from 'react-native';
 
 import { AnimatedNumber, Badge, Button, Card, LoadingState } from '../../components';
@@ -89,6 +89,7 @@ export function HealthConnectCard({ style }) {
   const [historyMessage, setHistoryMessage] = useState(null);
   const [connecting, setConnecting] = useState(false);
   const [requestingHistory, setRequestingHistory] = useState(false);
+  const wasStepsGrantedRef = useRef(false);
 
   const simulateSteps = simulateStepsEnabled;
   const isConnected = permissions.stepsGranted;
@@ -132,12 +133,19 @@ export function HealthConnectCard({ style }) {
       setAvailability({ status: AVAILABILITY.READY, message: null });
 
       const details = await getPermissionDetails();
+      const granted = Boolean(details.stepsGranted);
       setPermissions({
         checking: false,
-        stepsGranted: Boolean(details.stepsGranted),
+        stepsGranted: granted,
         historyGranted: Boolean(details.historyGranted),
         historyAvailable: Boolean(details.historyAvailable),
       });
+
+      const wasGranted = wasStepsGrantedRef.current;
+      wasStepsGrantedRef.current = granted;
+      if (granted && !wasGranted) {
+        refreshHealthQueries();
+      }
     } catch (checkError) {
       setAvailability({
         status: AVAILABILITY.UNAVAILABLE,

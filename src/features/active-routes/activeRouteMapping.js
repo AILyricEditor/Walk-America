@@ -70,6 +70,9 @@ export function mapActiveRouteRow(row) {
     startedAt: row.started_at,
     completedAt: row.completed_at,
     finalDistanceMeters: row.final_distance_meters,
+    progressStepsTotal: row.progress_steps_total ?? null,
+    progressDistanceMetersTotal: row.progress_distance_meters_total ?? null,
+    progressSyncedAt: row.progress_synced_at ?? null,
     createdAt: row.created_at,
     snapshot: row.route_snapshot,
   };

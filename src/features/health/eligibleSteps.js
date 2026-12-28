@@ -1,5 +1,5 @@
 ﻿import { readDailyStepHistory, readDailySteps, readStepsBetween } from './health';
-import { readSimulatedSteps, readSimulatedStepsBetween } from './simulatedSteps';
+import { readSimulatedSteps, readSimulatedStepsBetween } from './simulatedSteps.js';
 import {
   clampDateRangeToEligibility,
   clampRangeToEligibility,
@@ -9,8 +9,8 @@ import {
   isDateCreationDay,
   normalizeCreatedAt,
   startOfLocalDayIso,
-} from './stepEligibility';
-import { normalizeStepCount, toLocalDateString } from './validation';
+} from './stepEligibility.js';
+import { normalizeStepCount, toLocalDateString } from './validation.js';
 
 /**
  * Eligibility-aware Health Connect reads.
@@ -148,3 +148,5 @@ export async function readEligibleStepsBetween(
 
   return readStepsBetween(range.startTime, range.endTime);
 }
+
+
