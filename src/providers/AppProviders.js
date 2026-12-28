@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
 import { ResponsiveProvider } from '../responsive';
 import { AuthProvider } from './AuthProvider';
@@ -12,11 +12,11 @@ import { queryClient } from './queryClient';
 
 export function AppProviders({ children }) {
   return (
-    <ResponsiveProvider>
-      <ThemeProvider>
-        <MapSettingsProvider>
-          <HealthSettingsProvider>
-            <SafeAreaProvider>
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <ResponsiveProvider>
+        <ThemeProvider>
+          <MapSettingsProvider>
+            <HealthSettingsProvider>
               <QueryClientProvider client={queryClient}>
                 <NavigationSectionProvider>
                   <AuthProvider>
@@ -24,10 +24,10 @@ export function AppProviders({ children }) {
                   </AuthProvider>
                 </NavigationSectionProvider>
               </QueryClientProvider>
-            </SafeAreaProvider>
-          </HealthSettingsProvider>
-        </MapSettingsProvider>
-      </ThemeProvider>
-    </ResponsiveProvider>
+            </HealthSettingsProvider>
+          </MapSettingsProvider>
+        </ThemeProvider>
+      </ResponsiveProvider>
+    </SafeAreaProvider>
   );
 }

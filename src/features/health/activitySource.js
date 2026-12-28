@@ -24,7 +24,7 @@ export const ACTIVITY_SOURCE = Object.freeze({
 export async function readActivityBetween(
   startTime,
   endTime,
-  { simulate = false } = {},
+  { simulate = false, strideLengthMeters } = {},
 ) {
   if (simulate) {
     const result = await readSimulatedStepsBetween(startTime, endTime);
@@ -32,7 +32,7 @@ export async function readActivityBetween(
     return {
       ...result,
       distanceMeters:
-        result.steps === null ? null : stepsToMeters(result.steps),
+        result.steps === null ? null : stepsToMeters(result.steps, strideLengthMeters),
       distanceSource: 'estimated',
       source: ACTIVITY_SOURCE.SIMULATED,
     };
@@ -50,7 +50,9 @@ export async function readActivityBetween(
   }
 
   const estimatedMeters =
-    stepsResult.steps === null ? null : stepsToMeters(stepsResult.steps);
+    stepsResult.steps === null
+      ? null
+      : stepsToMeters(stepsResult.steps, strideLengthMeters);
 
   return {
     ...stepsResult,

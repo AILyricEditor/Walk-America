@@ -38,11 +38,13 @@ import {
   isAvatarUrl,
 } from '../profile/avatars';
 import { ProfileAvatar } from '../profile/ProfileAvatar';
+import { HealthConnectOnboardingStep } from './HealthConnectOnboardingStep';
 
 const STEPS = [
   { label: 'Welcome', title: 'Welcome' },
   { label: 'Profile', title: 'Choose a name' },
   { label: 'Avatar', title: 'Choose your avatar' },
+  { label: 'Health', title: 'Connect Health Connect' },
   { label: 'Finish', title: 'You are all set' },
 ];
 
@@ -179,7 +181,7 @@ export function OnboardingScreen() {
   const [nameError, setNameError] = useState(null);
 
   useEffect(() => {
-    if (step !== 4) {
+    if (step !== 5) {
       // Re-show the skeleton the next time the finish preview is opened.
       setLoadedAvatarUrl(null);
     }
@@ -197,7 +199,7 @@ export function OnboardingScreen() {
   }, [displayName, profile?.display_name, user]);
 
   const finishAvatarLoading =
-    step === 4 && isAvatarUrl(avatar) && loadedAvatarUrl !== avatar;
+    step === 5 && isAvatarUrl(avatar) && loadedAvatarUrl !== avatar;
   const avatarPreset = getAvatarPreset(avatar);
   const photoSelected =
     (pendingSelected && Boolean(pendingAvatarAsset)) ||
@@ -876,6 +878,19 @@ export function OnboardingScreen() {
             ) : null}
 
             {step === 4 ? (
+              <View style={styles.step}>
+                <HealthConnectOnboardingStep />
+                <StepActions
+                  onBack={handleBack}
+                  backLoading={pendingBack}
+                  onContinue={() => goTo(5)}
+                  continueLabel="Continue"
+                  loading={saving}
+                />
+              </View>
+            ) : null}
+
+            {step === 5 ? (
               <View style={styles.step}>
                 <Text style={[styles.stepTitle, { color: colors.text }]}>
                   You're ready, {firstName}

@@ -2,7 +2,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '../../providers/AuthProvider';
-import { readStepsBetween } from './health';
+import { readEligibleStepsBetween } from './eligibleSteps';
+import { normalizeCreatedAt } from './stepEligibility';
 import { earnedAchievementsKeys, useEarnedAchievements } from '../profile/useEarnedAchievements';
 import {
   awardAchievement,
@@ -10,43 +11,55 @@ import {
 } from '../profile/stepAchievementsApi';
 
 /**
- * Phase 4: automatic `steps_reached` achievement evaluation.
+ * Automatic `steps_reached` achievement evaluation.
  *
- * Reads a real Health Connect lifetime step total (all-time range aggregate,
- * not the 365-day analytics window), compares it to `steps_reached`
- * achievement definitions, and awards qualifying achievements through the
- * secure Phase 3 RPC. Simulated steps are never used.
+ * Reads a real Health Connect lifetime step total starting at the
+ * profile creation timestamp (never before), compares it to
+ * `steps_reached` achievement definitions, and awards qualifying
+ * achievements through the secure RPC. Simulated steps are never used.
  */
 
-const LIFETIME_STEPS_START_ISO = '2000-01-01T00:00:00.000Z';
 const LIFETIME_STEPS_REFRESH_MS = 60 * 1000;
 
 export const stepAchievementKeys = {
   all: ['step-achievements'],
   definitions: () => [...stepAchievementKeys.all, 'definitions', 'steps_reached'],
-  lifetimeSteps: (userId) => [...stepAchievementKeys.all, userId, 'lifetime-steps'],
+  lifetimeSteps: (userId, createdAt) => [
+    ...stepAchievementKeys.all,
+    userId,
+    'lifetime-steps',
+    createdAt ?? 'unknown',
+  ],
 };
 
-async function readLifetimeSteps() {
-  const result = await readStepsBetween(
-    LIFETIME_STEPS_START_ISO,
-    new Date().toISOString(),
-  );
+async function readLifetimeSteps(createdAt) {
+  const startTime = normalizeCreatedAt(createdAt);
+  if (!startTime) {
+    return null;
+  }
+
+  const result = await readEligibleStepsBetween(startTime, new Date().toISOString(), {
+    createdAt,
+  });
   return result?.steps ?? null;
 }
 
-export function useStepAchievementAwards({ canReadRealSteps = false } = {}) {
+export function useStepAchievementAwards({
+  canReadRealSteps = false,
+  createdAt = null,
+} = {}) {
   const { user } = useAuth();
   const userId = user?.id ?? null;
   const queryClient = useQueryClient();
   const attemptedIdsRef = useRef(new Set());
   const inFlightRef = useRef(false);
 
-  const enabled = Boolean(userId) && canReadRealSteps;
+  const normalizedCreatedAt = normalizeCreatedAt(createdAt);
+  const enabled = Boolean(userId) && canReadRealSteps && Boolean(normalizedCreatedAt);
 
   const lifetimeStepsQuery = useQuery({
-    queryKey: stepAchievementKeys.lifetimeSteps(userId),
-    queryFn: readLifetimeSteps,
+    queryKey: stepAchievementKeys.lifetimeSteps(userId, normalizedCreatedAt),
+    queryFn: () => readLifetimeSteps(normalizedCreatedAt),
     enabled,
     retry: false,
     refetchInterval: enabled ? LIFETIME_STEPS_REFRESH_MS : false,

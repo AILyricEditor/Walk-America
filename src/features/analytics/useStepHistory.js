@@ -1,15 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
+﻿import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { useAuth } from '../../providers/AuthProvider';
 import { useHealthSettings } from '../../providers/HealthSettingsProvider';
 import {
   getPermissionStatus,
   isAvailable,
-  readDailyStepHistory,
   requestStepsPermission,
 } from '../health/health';
-import { readSimulatedSteps } from '../health/simulatedSteps';
+import { readEligibleDailyStepHistory } from '../health/eligibleSteps';
 import { shiftDateString } from '../health/validation';
 import { HISTORY_DAYS } from './stepHistory';
 
@@ -35,55 +35,16 @@ export const HISTORY_STATUS = {
 };
 
 const REFRESH_INTERVAL_MS = 60 * 1000;
-const MAX_CONCURRENT_READS = 8;
-
-/** Runs `mapper` over `items` with a bounded number of in-flight promises. */
-async function mapWithConcurrency(items, limit, mapper) {
-  const results = new Array(items.length);
-  let nextIndex = 0;
-
-  async function worker() {
-    while (nextIndex < items.length) {
-      const index = nextIndex;
-      nextIndex += 1;
-      results[index] = await mapper(items[index], index);
-    }
-  }
-
-  const workers = Array.from(
-    { length: Math.min(limit, items.length) },
-    () => worker(),
-  );
-
-  await Promise.all(workers);
-  return results;
-}
 
 /**
  * Reads a year of daily step totals, oldest first. Real data comes from
- * Health Connect history in a single native range read
- * (`readDailyStepHistory`); the simulated source only covers seven days, so
- * it keeps reading day by day with limited concurrency and reports null
- * outside its window.
+ * Health Connect history in a single native range read, with the
+ * account-creation cutoff applied (creation day uses an exact timestamp
+ * range). Simulated data remains app-level only.
  */
-async function readStepHistory(today, { simulate = false } = {}) {
-  const dates = [];
-
-  for (let offset = HISTORY_DAYS - 1; offset >= 0; offset -= 1) {
-    dates.push(shiftDateString(today, -offset));
-  }
-
-  if (!simulate) {
-    const history = await readDailyStepHistory(dates[0], today);
-    const byDate = new Map(history.map((day) => [day.date, day.steps]));
-
-    return dates.map((date) => ({ date, steps: byDate.get(date) ?? null }));
-  }
-
-  return mapWithConcurrency(dates, MAX_CONCURRENT_READS, async (date) => {
-    const { steps } = await readSimulatedSteps(date);
-    return { date, steps };
-  });
+async function readStepHistory(today, { simulate = false, createdAt = null } = {}) {
+  const startDate = shiftDateString(today, -(HISTORY_DAYS - 1));
+  return readEligibleDailyStepHistory(startDate, today, { simulate, createdAt });
 }
 
 export function stepHistoryQueryKey(today, source = 'health-connect') {
@@ -99,6 +60,8 @@ export function useStepHistory(
   today,
   { enabled = true, refreshIntervalMs = REFRESH_INTERVAL_MS } = {},
 ) {
+  const { profile } = useAuth();
+  const createdAt = profile?.created_at ?? null;
   const { simulateStepsEnabled } = useHealthSettings();
   const [availability, setAvailability] = useState({
     status: AVAILABILITY.CHECKING,
@@ -176,7 +139,7 @@ export function useStepHistory(
       today,
       simulateSteps ? 'simulated' : 'health-connect',
     ),
-    queryFn: () => readStepHistory(today, { simulate: simulateSteps }),
+    queryFn: () => readStepHistory(today, { simulate: simulateSteps, createdAt }),
     enabled: canRead && Boolean(today),
     retry: false,
     refetchInterval: canRead && refreshIntervalMs ? refreshIntervalMs : false,

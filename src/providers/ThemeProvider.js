@@ -7,7 +7,6 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { View } from 'react-native';
 
 import { KitProvider } from '../lib/kit';
 import { useResponsive } from '../responsive';
@@ -63,10 +62,6 @@ export function ThemeProvider({ children }) {
     () => ({ mode, setMode, theme, isLoaded }),
     [mode, setMode, theme, isLoaded],
   );
-
-  if (!isLoaded) {
-    return <View style={{ flex: 1, backgroundColor: theme.colors.background }} />;
-  }
 
   return (
     <ThemeContext.Provider value={value}>

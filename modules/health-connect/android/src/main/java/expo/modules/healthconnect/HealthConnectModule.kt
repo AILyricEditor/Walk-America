@@ -1,4 +1,4 @@
-package expo.modules.healthconnect
+﻿package expo.modules.healthconnect
 
 import android.content.Context
 import android.content.Intent
@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.RemoteException
 import android.provider.Settings
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.permission.HealthPermission
@@ -25,6 +26,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeParseException
 
 private const val STEPS_PERMISSION_INPUT = "steps"
+private const val HISTORY_PERMISSION_INPUT = "history"
 
 class HealthConnectUnavailableException(message: String) :
   CodedException("ERR_HEALTH_CONNECT_UNAVAILABLE", message, null)
@@ -40,15 +42,17 @@ class HealthConnectReadException(message: String) :
 
 /**
  * Adapts Health Connect's AndroidX permission contract to the Expo Modules
- * activity-result API. The input is unused; the module always requests the
- * step-read permission it declares.
+ * activity-result API. The input selects which permission set to request so
+ * Steps and History can be requested independently.
  */
-class StepsPermissionContract(
-  private val permissions: Set<String>
+class HealthConnectPermissionContract(
+  private val permissionsByInput: Map<String, Set<String>>
 ) : AppContextActivityResultContract<String, Set<String>> {
   private val contract = PermissionController.createRequestPermissionResultContract()
 
   override fun createIntent(context: Context, input: String): Intent {
+    val permissions = permissionsByInput[input]
+      ?: throw HealthConnectPermissionException("Unknown Health Connect permission request: $input")
     return contract.createIntent(context, permissions)
   }
 
@@ -60,8 +64,11 @@ class StepsPermissionContract(
 class HealthConnectModule : Module() {
   private val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
   private val historyPermission = "android.permission.health.READ_HEALTH_DATA_HISTORY"
-  private val requestedPermissions = setOf(stepsPermission, historyPermission)
-  private var stepsPermissionLauncher: AppContextActivityResultLauncher<String, Set<String>>? = null
+  private val requestedPermissionsByInput = mapOf(
+    STEPS_PERMISSION_INPUT to setOf(stepsPermission),
+    HISTORY_PERMISSION_INPUT to setOf(historyPermission)
+  )
+  private var permissionLauncher: AppContextActivityResultLauncher<String, Set<String>>? = null
 
   private fun requireContext(): Context =
     appContext.reactContext
@@ -101,12 +108,44 @@ class HealthConnectModule : Module() {
     return HealthConnectClient.getOrCreate(context)
   }
 
+  private suspend fun requestPermission(permissionKey: String, permission: String): Boolean {
+    val client = requireClient()
+
+    val grantedPermissions = client.permissionController.getGrantedPermissions()
+    if (grantedPermissions.contains(permission)) {
+      return true
+    }
+
+    val launcher = permissionLauncher
+      ?: throw HealthConnectPermissionException("Health Connect permission launcher is not ready.")
+
+    if (appContext.currentActivity == null) {
+      throw HealthConnectPermissionException(
+        "A foreground activity is required to request Health Connect permission."
+      )
+    }
+
+    launcher.launch(permissionKey)
+    // Read back from Health Connect after the permission flow returns.
+    val updatedGranted = client.permissionController.getGrantedPermissions()
+    return updatedGranted.contains(permission)
+  }
+
+  private fun isHistoryFeatureAvailable(client: HealthConnectClient): Boolean {
+    return try {
+      client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY) ==
+        HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+    } catch (_: Throwable) {
+      false
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("HealthConnect")
 
     RegisterActivityContracts {
-      stepsPermissionLauncher = registerForActivityResult(
-        StepsPermissionContract(requestedPermissions)
+      permissionLauncher = registerForActivityResult(
+        HealthConnectPermissionContract(requestedPermissionsByInput)
       )
     }
 
@@ -121,6 +160,16 @@ class HealthConnectModule : Module() {
       granted.contains(stepsPermission)
     }
 
+    AsyncFunction("getPermissionDetails") Coroutine { ->
+      val client = requireClient()
+      val granted = client.permissionController.getGrantedPermissions()
+      mapOf(
+        "stepsGranted" to granted.contains(stepsPermission),
+        "historyGranted" to granted.contains(historyPermission),
+        "historyAvailable" to isHistoryFeatureAvailable(client)
+      )
+    }
+
     AsyncFunction("openSettings") {
       val context = requireContext()
       val healthConnectSettings = Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
@@ -129,7 +178,7 @@ class HealthConnectModule : Module() {
       try {
         context.startActivity(healthConnectSettings)
         "health_connect"
-      } catch (error: Exception) {
+      } catch (_: Exception) {
         // Older installations may not handle the Health Connect action.
         val appSettings = Intent(
           Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -142,27 +191,17 @@ class HealthConnectModule : Module() {
     }
 
     AsyncFunction("requestStepsPermission") Coroutine { ->
+      requestPermission(STEPS_PERMISSION_INPUT, stepsPermission)
+    }
+
+    AsyncFunction("requestHistoryPermission") Coroutine { ->
       val client = requireClient()
-
-      val grantedPermissions = client.permissionController.getGrantedPermissions()
-      val hasSteps = grantedPermissions.contains(stepsPermission)
-      val hasHistory = grantedPermissions.contains(historyPermission)
-      if (hasSteps && hasHistory) {
-        return@Coroutine true
-      }
-
-      val launcher = stepsPermissionLauncher
-        ?: throw HealthConnectPermissionException("Health Connect permission launcher is not ready.")
-
-      if (appContext.currentActivity == null) {
-        throw HealthConnectPermissionException(
-          "A foreground activity is required to request Health Connect permission."
+      if (!isHistoryFeatureAvailable(client)) {
+        throw HealthConnectUnavailableException(
+          "Historical access is not available on this device."
         )
       }
-
-      val result = launcher.launch(STEPS_PERMISSION_INPUT)
-      // Steps permission is required for this app; history permission enables older data.
-      result.contains(stepsPermission)
+      requestPermission(HISTORY_PERMISSION_INPUT, historyPermission)
     }
 
     AsyncFunction("readDailySteps") Coroutine { date: String ->
@@ -170,7 +209,7 @@ class HealthConnectModule : Module() {
       val zoneId = ZoneId.systemDefault()
       val localDate = try {
         LocalDate.parse(date)
-      } catch (error: DateTimeParseException) {
+      } catch (_: DateTimeParseException) {
         throw HealthConnectDateException("Expected date in YYYY-MM-DD format.")
       }
 
@@ -197,13 +236,13 @@ class HealthConnectModule : Module() {
           )
         )
         mapOf("date" to date, "steps" to response[StepsRecord.COUNT_TOTAL])
-      } catch (error: SecurityException) {
+      } catch (_: SecurityException) {
         throw HealthConnectPermissionException(
           "Step permission was revoked. Request permission again."
         )
-      } catch (error: RemoteException) {
+      } catch (_: RemoteException) {
         throw HealthConnectReadException("Could not reach Health Connect. Try again.")
-      } catch (error: IOException) {
+      } catch (_: IOException) {
         throw HealthConnectReadException(
           "Could not read steps from Health Connect. Try again."
         )
@@ -223,12 +262,12 @@ class HealthConnectModule : Module() {
       val zoneId = ZoneId.systemDefault()
       val start = try {
         LocalDate.parse(startDate)
-      } catch (error: DateTimeParseException) {
+      } catch (_: DateTimeParseException) {
         throw HealthConnectDateException("Expected start date in YYYY-MM-DD format.")
       }
       val requestedEnd = try {
         LocalDate.parse(endDate)
-      } catch (error: DateTimeParseException) {
+      } catch (_: DateTimeParseException) {
         throw HealthConnectDateException("Expected end date in YYYY-MM-DD format.")
       }
 
@@ -263,13 +302,13 @@ class HealthConnectModule : Module() {
           date = date.plusDays(1)
         }
         results
-      } catch (error: SecurityException) {
+      } catch (_: SecurityException) {
         throw HealthConnectPermissionException(
           "Step permission was revoked. Request permission again."
         )
-      } catch (error: RemoteException) {
+      } catch (_: RemoteException) {
         throw HealthConnectReadException("Could not reach Health Connect. Try again.")
-      } catch (error: IOException) {
+      } catch (_: IOException) {
         throw HealthConnectReadException(
           "Could not read steps from Health Connect. Try again."
         )
@@ -280,12 +319,12 @@ class HealthConnectModule : Module() {
       val client = requireClient()
       val start = try {
         Instant.parse(startTime)
-      } catch (error: DateTimeParseException) {
+      } catch (_: DateTimeParseException) {
         throw HealthConnectDateException("Expected start time as an ISO-8601 timestamp.")
       }
       val requestedEnd = try {
         Instant.parse(endTime)
-      } catch (error: DateTimeParseException) {
+      } catch (_: DateTimeParseException) {
         throw HealthConnectDateException("Expected end time as an ISO-8601 timestamp.")
       }
 
@@ -318,13 +357,13 @@ class HealthConnectModule : Module() {
           "endTime" to end.toString(),
           "steps" to response[StepsRecord.COUNT_TOTAL]
         )
-      } catch (error: SecurityException) {
+      } catch (_: SecurityException) {
         throw HealthConnectPermissionException(
           "Step permission was revoked. Request permission again."
         )
-      } catch (error: RemoteException) {
+      } catch (_: RemoteException) {
         throw HealthConnectReadException("Could not reach Health Connect. Try again.")
-      } catch (error: IOException) {
+      } catch (_: IOException) {
         throw HealthConnectReadException(
           "Could not read steps from Health Connect. Try again."
         )

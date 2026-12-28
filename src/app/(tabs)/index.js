@@ -17,7 +17,7 @@ import {
 import { HISTORY_STATUS, useStepHistory } from '../../features/analytics/useStepHistory';
 import { toast } from '../../components/ui/toast';
 import { WALKING_STATUS, useWalkingStats } from '../../features/health/useWalkingStats';
-import { openHealthConnectSettings } from '../../features/health';
+
 import {
   DAILY_STEP_GOAL,
   formatMiles,
@@ -183,17 +183,7 @@ export default function HomeScreen() {
               onPress={() => stats.requestPermission()}
               style={styles.heroAction}
             />
-            <Button
-              variant="secondary"
-              label="Open Health Connect settings"
-              icon="settings-outline"
-              onPress={() =>
-                openHealthConnectSettings().catch((error) => {
-                  console.warn('openHealthConnectSettings failed', error);
-                })
-              }
-              style={styles.heroAction}
-            />
+
           </>
         ) : null}
 

@@ -1,7 +1,7 @@
 import { supabase } from '../../lib/supabase';
 
 export const PROFILE_COLUMNS =
-  'id, display_name, avatar_url, bio, onboarding_step, onboarding_completed_at, created_at, updated_at';
+  'id, display_name, avatar_url, bio, stride_length_meters, onboarding_step, onboarding_completed_at, created_at, updated_at';
 
 function requireClient() {
   if (!supabase) {

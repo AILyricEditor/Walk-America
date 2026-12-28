@@ -1,4 +1,4 @@
-import { assertValidDateString, toIsoTimestamp } from './validation';
+﻿import { assertValidDateString, toIsoTimestamp } from './validation';
 
 const UNSUPPORTED_REASON = 'unsupported_platform';
 const UNSUPPORTED_MESSAGE = 'Health Connect is only available in the Android app.';
@@ -21,7 +21,19 @@ export async function getPermissionStatus() {
   throw unsupportedError();
 }
 
+export async function getPermissionDetails() {
+  return {
+    stepsGranted: false,
+    historyGranted: false,
+    historyAvailable: false,
+  };
+}
+
 export async function requestStepsPermission() {
+  throw unsupportedError();
+}
+
+export async function requestHistoryPermission() {
   throw unsupportedError();
 }
 

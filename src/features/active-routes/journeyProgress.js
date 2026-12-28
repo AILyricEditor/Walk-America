@@ -1,5 +1,5 @@
 import { METERS_PER_MILE } from '../saved-routes/savedRouteMapping';
-import { stepsToMeters } from '../health/walkingStats';
+import { DEFAULT_STRIDE_LENGTH_METERS, stepsToMeters } from '../health/walkingStats';
 import { startOfLocalDay } from '../health/validation';
 import { buildRouteProgress } from './routeProgressGeometry';
 
@@ -26,8 +26,15 @@ export function journeyProgressQueryKey(
   journeyId,
   startedAt,
   source = 'health-connect',
+  strideLengthMeters = DEFAULT_STRIDE_LENGTH_METERS,
 ) {
-  return [...JOURNEY_PROGRESS_QUERY_ROOT, journeyId, startedAt, source];
+  return [
+    ...JOURNEY_PROGRESS_QUERY_ROOT,
+    journeyId,
+    startedAt,
+    source,
+    strideLengthMeters,
+  ];
 }
 
 /**
@@ -101,9 +108,11 @@ export function calculateJourneyProgress(journey, steps, options = {}) {
     return null;
   }
 
+  const strideLengthMeters =
+    options.strideLengthMeters ?? DEFAULT_STRIDE_LENGTH_METERS;
   const travelledMeters = hasRecordedDistance
     ? recordedDistance
-    : stepsToMeters(steps);
+    : stepsToMeters(steps, strideLengthMeters);
   const completedMeters = Math.min(Math.max(travelledMeters, 0), routeMeters);
   const progress = completedMeters / routeMeters;
 
@@ -122,7 +131,7 @@ export function calculateJourneyProgress(journey, steps, options = {}) {
       hasRecordedToday
         ? recordedToday
         : hasTodaySteps
-          ? stepsToMeters(options.todaySteps)
+          ? stepsToMeters(options.todaySteps, strideLengthMeters)
           : 0,
       0,
     ),

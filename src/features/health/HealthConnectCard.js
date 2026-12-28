@@ -1,6 +1,7 @@
-import { Ionicons } from '@expo/vector-icons';
+﻿import { Ionicons } from '@expo/vector-icons';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { AppState, Image, StyleSheet, Text, View } from 'react-native';
 
 import { AnimatedNumber, Badge, Button, Card, LoadingState } from '../../components';
 import {
@@ -8,10 +9,16 @@ import {
   ExpandableCardContent,
   ExpandableCardTrigger,
 } from '../../components/ExpandableCard';
+import { useAuth } from '../../providers/AuthProvider';
 import { useHealthSettings } from '../../providers/HealthSettingsProvider';
 import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
 import { fontSizes, fontWeights, spacing } from '../../theme';
-import { getPermissionStatus, isAvailable, openHealthConnectSettings, requestStepsPermission } from './health';
+import {
+  getPermissionDetails,
+  isAvailable,
+  requestHistoryPermission,
+  requestStepsPermission,
+} from './health';
 import { useDailySteps } from './useDailySteps';
 import { toLocalDateString } from './validation';
 
@@ -19,12 +26,6 @@ const AVAILABILITY = {
   CHECKING: 'checking',
   READY: 'ready',
   UNAVAILABLE: 'unavailable',
-};
-
-const PERMISSION = {
-  CHECKING: 'checking',
-  GRANTED: 'granted',
-  DENIED: 'denied',
 };
 
 function formatRefreshTime(timestamp) {
@@ -40,13 +41,26 @@ function formatRefreshTime(timestamp) {
 
 function ErrorMessage({ children }) {
   const { theme } = useTheme();
-  const { colors, textStyles } = theme;
+  const { textStyles } = theme;
   const styles = useResponsiveThemedStyles(createStyles);
 
   return (
     <View style={styles.messageRow}>
-      <Ionicons name="alert-circle-outline" size={16} color={colors.error} />
+      <Ionicons name="alert-circle-outline" size={16} color={theme.colors.error} />
       <Text style={[textStyles.caption, styles.errorText]}>{children}</Text>
+    </View>
+  );
+}
+
+function StatusRow({ icon, color, children }) {
+  const { theme } = useTheme();
+  const { textStyles } = theme;
+  const styles = useResponsiveThemedStyles(createStyles);
+
+  return (
+    <View style={styles.permissionRow}>
+      <Ionicons name={icon} size={16} color={color} />
+      <Text style={[textStyles.caption, styles.messageText]}>{children}</Text>
     </View>
   );
 }
@@ -55,31 +69,48 @@ export function HealthConnectCard({ style }) {
   const { theme } = useTheme();
   const { colors, textStyles } = theme;
   const styles = useResponsiveThemedStyles(createStyles);
+  const queryClient = useQueryClient();
+  const { profile } = useAuth();
+  const createdAt = profile?.created_at ?? null;
   const { simulateStepsEnabled } = useHealthSettings();
   const today = toLocalDateString();
   const [availability, setAvailability] = useState({
     status: AVAILABILITY.CHECKING,
     message: null,
   });
-  const [permission, setPermission] = useState(PERMISSION.CHECKING);
+  const [permissions, setPermissions] = useState({
+    checking: true,
+    stepsGranted: false,
+    historyGranted: false,
+    historyAvailable: false,
+  });
   const [error, setError] = useState(null);
+  const [historyError, setHistoryError] = useState(null);
+  const [historyMessage, setHistoryMessage] = useState(null);
   const [connecting, setConnecting] = useState(false);
+  const [requestingHistory, setRequestingHistory] = useState(false);
 
-  // Simulation is an explicit source switch: while it is on, the card reads
-  // the simulated seven-day history instead of Health Connect.
   const simulateSteps = simulateStepsEnabled;
+  const isConnected = permissions.stepsGranted;
 
   const stepsQuery = useDailySteps(today, {
     enabled:
       simulateSteps ||
-      (availability.status === AVAILABILITY.READY && permission === PERMISSION.GRANTED),
+      (availability.status === AVAILABILITY.READY && isConnected),
     simulate: simulateSteps,
+    createdAt,
   });
+
+  const refreshHealthQueries = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['health'] });
+    queryClient.invalidateQueries({ queryKey: ['step-achievements'] });
+  }, [queryClient]);
 
   const checkConnection = useCallback(async () => {
     setError(null);
+    setHistoryError(null);
     setAvailability({ status: AVAILABILITY.CHECKING, message: null });
-    setPermission(PERMISSION.CHECKING);
+    setPermissions((current) => ({ ...current, checking: true }));
 
     try {
       const availabilityResult = await isAvailable();
@@ -89,23 +120,45 @@ export function HealthConnectCard({ style }) {
           status: AVAILABILITY.UNAVAILABLE,
           message: availabilityResult.message,
         });
+        setPermissions({
+          checking: false,
+          stepsGranted: false,
+          historyGranted: false,
+          historyAvailable: false,
+        });
         return;
       }
 
       setAvailability({ status: AVAILABILITY.READY, message: null });
 
-      const permissionResult = await getPermissionStatus();
-      setPermission(permissionResult.granted ? PERMISSION.GRANTED : PERMISSION.DENIED);
+      const details = await getPermissionDetails();
+      setPermissions({
+        checking: false,
+        stepsGranted: Boolean(details.stepsGranted),
+        historyGranted: Boolean(details.historyGranted),
+        historyAvailable: Boolean(details.historyAvailable),
+      });
     } catch (checkError) {
       setAvailability({
         status: AVAILABILITY.UNAVAILABLE,
         message: checkError.message ?? 'Unable to check Health Connect.',
       });
+      setPermissions((current) => ({ ...current, checking: false }));
     }
   }, []);
 
   useEffect(() => {
     checkConnection();
+  }, [checkConnection]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        checkConnection();
+      }
+    });
+
+    return () => subscription.remove();
   }, [checkConnection]);
 
   const handleConnect = async () => {
@@ -118,10 +171,18 @@ export function HealthConnectCard({ style }) {
 
     try {
       const result = await requestStepsPermission();
-      setPermission(result.granted ? PERMISSION.GRANTED : PERMISSION.DENIED);
+      const details = await getPermissionDetails();
+      setPermissions({
+        checking: false,
+        stepsGranted: Boolean(details.stepsGranted ?? result.granted),
+        historyGranted: Boolean(details.historyGranted),
+        historyAvailable: Boolean(details.historyAvailable),
+      });
 
       if (!result.granted) {
         setError('Health Connect permission was not granted. Steps cannot be read without it.');
+      } else {
+        refreshHealthQueries();
       }
     } catch (connectError) {
       setError(connectError.message ?? 'Unable to request Health Connect permission.');
@@ -130,7 +191,44 @@ export function HealthConnectCard({ style }) {
     }
   };
 
-  const isConnected = permission === PERMISSION.GRANTED;
+  const handleRestoreHistory = async () => {
+    if (requestingHistory) {
+      return;
+    }
+
+    setRequestingHistory(true);
+    setHistoryError(null);
+    setHistoryMessage(null);
+
+    try {
+      const result = await requestHistoryPermission();
+      const details = await getPermissionDetails();
+      setPermissions({
+        checking: false,
+        stepsGranted: Boolean(details.stepsGranted),
+        historyGranted: Boolean(details.historyGranted ?? result.granted),
+        historyAvailable: Boolean(details.historyAvailable),
+      });
+
+      if (result.granted) {
+        setHistoryMessage(
+          'Historical access granted. Accessible step history will be synchronized now.',
+        );
+        refreshHealthQueries();
+      } else {
+        setHistoryError(
+          'Historical access was not granted. Normal step tracking will continue to work.',
+        );
+      }
+    } catch (requestError) {
+      setHistoryError(
+        requestError.message ?? 'Unable to request historical access.',
+      );
+    } finally {
+      setRequestingHistory(false);
+    }
+  };
+
   const lastRefresh = formatRefreshTime(stepsQuery.dataUpdatedAt);
   const steps = stepsQuery.data?.steps;
 
@@ -162,7 +260,7 @@ export function HealthConnectCard({ style }) {
       </View>
 
       {availability.status === AVAILABILITY.CHECKING ? (
-        <LoadingState message="Checking Health Connect…" inline />
+        <LoadingState message="Checking Health Connect..." inline />
       ) : null}
 
       {availability.status === AVAILABILITY.UNAVAILABLE ? (
@@ -173,12 +271,7 @@ export function HealthConnectCard({ style }) {
               {availability.message}
             </Text>
           </View>
-          <Button
-            variant="secondary"
-            label="Open settings"
-            icon="settings-outline"
-            onPress={() => openHealthConnectSettings().catch((error) => { console.warn('openHealthConnectSettings failed', error); })}
-          />
+
         </>
       ) : null}
 
@@ -187,7 +280,7 @@ export function HealthConnectCard({ style }) {
           <View style={styles.stepsRow}>
             <View style={styles.stepsBlock}>
               {stepsQuery.isLoading ? (
-                <LoadingState message="Loading simulated steps…" inline />
+                <LoadingState message="Loading simulated steps..." inline />
               ) : null}
 
               {stepsQuery.isError ? (
@@ -207,47 +300,39 @@ export function HealthConnectCard({ style }) {
             </View>
           </View>
 
-          <View style={styles.permissionRow}>
-            <Ionicons name="flask-outline" size={16} color={colors.warning} />
-            <Text style={[textStyles.caption, styles.messageText]}>
-              Showing simulated steps (Health Connect paused).
-            </Text>
-          </View>
+          <StatusRow icon="flask-outline" color={colors.warning}>
+            Showing simulated steps (Health Connect paused).
+          </StatusRow>
         </>
       ) : null}
 
       {!simulateSteps && availability.status === AVAILABILITY.READY ? (
         <>
-          {permission === PERMISSION.CHECKING ? (
-            <LoadingState message="Checking step permission…" inline />
+          {permissions.checking ? (
+            <LoadingState message="Checking permissions..." inline />
           ) : null}
 
-          {permission === PERMISSION.DENIED ? (
+          {!permissions.checking && !isConnected ? (
             <>
               <Text style={textStyles.body}>
                 Connect Health Connect to read your daily steps.
               </Text>
               <Button
-                label={connecting ? 'Connecting…' : 'Connect Health Connect'}
+                label={connecting ? 'Connecting...' : 'Connect Steps'}
                 icon="link-outline"
                 loading={connecting}
                 onPress={handleConnect}
               />
-              <Button
-                variant="secondary"
-                label="Open Health Connect settings"
-                icon="settings-outline"
-                onPress={() => openHealthConnectSettings().catch(() => {})}
-              />
+
             </>
           ) : null}
 
-          {isConnected ? (
+          {!permissions.checking && isConnected ? (
             <>
               <View style={styles.stepsRow}>
                 <View style={styles.stepsBlock}>
                   {stepsQuery.isLoading ? (
-                    <LoadingState message="Loading today's steps…" inline />
+                    <LoadingState message="Loading today's steps..." inline />
                   ) : null}
 
                   {stepsQuery.isError ? (
@@ -273,12 +358,29 @@ export function HealthConnectCard({ style }) {
                 </View>
               </View>
 
-              <View style={styles.permissionRow}>
-                <Ionicons name="checkmark-circle" size={16} color={colors.success} />
-                <Text style={textStyles.caption}>
-                  READ_STEPS permission granted.
-                </Text>
-              </View>
+              <StatusRow icon="checkmark-circle" color={colors.success}>
+                Steps permission granted.
+              </StatusRow>
+
+              {permissions.historyAvailable ? (
+                <StatusRow
+                  icon={permissions.historyGranted ? 'time-outline' : 'time-outline'}
+                  color={permissions.historyGranted ? colors.success : colors.textMuted}
+                >
+                  {permissions.historyGranted
+                    ? 'Historical access granted.'
+                    : 'Historical access not enabled (optional).'}
+                </StatusRow>
+              ) : (
+                <StatusRow icon="information-circle-outline" color={colors.textMuted}>
+                  Historical access is not supported on this device.
+                </StatusRow>
+              )}
+
+              {historyMessage ? (
+                <Text style={textStyles.caption}>{historyMessage}</Text>
+              ) : null}
+              {historyError ? <ErrorMessage>{historyError}</ErrorMessage> : null}
 
               {lastRefresh ? (
                 <Text style={textStyles.caption}>
@@ -288,11 +390,24 @@ export function HealthConnectCard({ style }) {
 
               <Button
                 variant="secondary"
-                label={stepsQuery.isFetching ? 'Refreshing…' : 'Refresh steps'}
+                label={stepsQuery.isFetching ? 'Refreshing...' : 'Refresh steps'}
                 icon="refresh"
                 loading={stepsQuery.isFetching}
-                onPress={() => stepsQuery.refetch()}
+                onPress={() => {
+                  checkConnection();
+                  stepsQuery.refetch();
+                }}
               />
+
+              {permissions.historyAvailable && !permissions.historyGranted ? (
+                <Button
+                  variant="secondary"
+                  label={requestingHistory ? 'Requesting access...' : 'Restore missing steps'}
+                  icon="time-outline"
+                  loading={requestingHistory}
+                  onPress={handleRestoreHistory}
+                />
+              ) : null}
             </>
           ) : null}
 
@@ -319,9 +434,11 @@ export function HealthConnectCard({ style }) {
                   color={colors.textMuted}
                 />
                 <Text style={[textStyles.caption, styles.guidanceText]}>
-                  Using Samsung Health? Open Samsung Health → Settings → Health Connect
-                  and allow steps to sync. Galaxy Watch data reaches Health Connect
-                  through Samsung Health.
+                  Using Samsung Health? Open Samsung Health, then Settings, then Health
+                  Connect, and allow steps to sync. Galaxy Watch data reaches Health
+                  Connect through Samsung Health. Historical access is optional and only
+                  needed when you want to recover older missing steps; Android may show it
+                  under Additional permissions.
                 </Text>
               </View>
             </ExpandableCardContent>

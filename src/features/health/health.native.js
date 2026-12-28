@@ -1,4 +1,4 @@
-import HealthConnect from '../../../modules/health-connect';
+﻿import HealthConnect from '../../../modules/health-connect';
 import {
   assertValidDateString,
   normalizeDistanceMeters,
@@ -32,9 +32,44 @@ export async function getPermissionStatus() {
   return { granted };
 }
 
+/** Returns independent Steps/History permission and feature status. */
+export async function getPermissionDetails() {
+  if (typeof HealthConnect.getPermissionDetails === 'function') {
+    const details = await HealthConnect.getPermissionDetails();
+    return {
+      stepsGranted: Boolean(details?.stepsGranted),
+      historyGranted: Boolean(details?.historyGranted),
+      historyAvailable: Boolean(details?.historyAvailable),
+    };
+  }
+
+  // Older native builds only exposed the combined/steps permission.
+  const status = await getPermissionStatus();
+  return {
+    stepsGranted: Boolean(status.granted),
+    historyGranted: false,
+    historyAvailable: false,
+  };
+}
+
 export async function requestStepsPermission() {
   const granted = await HealthConnect.requestStepsPermission();
-  return { granted };
+  return { granted: Boolean(granted) };
+}
+
+/**
+ * Requests READ_HEALTH_DATA_HISTORY separately. Only call after the user
+ * explicitly asks to restore missing historical steps.
+ */
+export async function requestHistoryPermission() {
+  if (typeof HealthConnect.requestHistoryPermission !== 'function') {
+    throw new Error(
+      'History permission requires the latest app build. Please update the app.',
+    );
+  }
+
+  const granted = await HealthConnect.requestHistoryPermission();
+  return { granted: Boolean(granted) };
 }
 
 /**

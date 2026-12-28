@@ -1,17 +1,18 @@
-import { useQuery } from '@tanstack/react-query';
+﻿import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { useAuth } from '../../providers/AuthProvider';
 import { useHealthSettings } from '../../providers/HealthSettingsProvider';
 import {
   getPermissionStatus,
   isAvailable,
   openHealthConnectSettings,
-  readDailySteps,
   requestStepsPermission,
 } from './health';
-import { readSimulatedSteps } from './simulatedSteps';
+import { readEligibleDailySteps } from './eligibleSteps';
 import { shiftDateString } from './validation';
+import { isDateBeforeCreation } from './stepEligibility';
 import { useStepAchievementAwards } from './useStepAchievementAwards';
 
 const AVAILABILITY = {
@@ -43,8 +44,7 @@ const REFRESH_INTERVAL_MS = 60 * 1000;
  * Reads the last week of steps plus the current streak. The loop stops as
  * soon as the streak breaks (after at least one full week of reads).
  */
-async function readStepHistory(today, { simulate = false } = {}) {
-  const readSteps = simulate ? readSimulatedSteps : readDailySteps;
+async function readStepHistory(today, { simulate = false, createdAt = null } = {}) {
   const days = [];
   let streak = 0;
   let countingStreak = true;
@@ -52,7 +52,21 @@ async function readStepHistory(today, { simulate = false } = {}) {
 
   for (let offset = 0; offset < MAX_STREAK_DAYS; offset += 1) {
     const date = shiftDateString(today, -offset);
-    const { steps } = await readSteps(date);
+
+    // Never count or query before account creation.
+    if (!simulate && isDateBeforeCreation(date, createdAt)) {
+      if (offset < WEEK_DAYS) {
+        days.push({ date, steps: null });
+      }
+      // No eligible history exists before account creation.
+      countingStreak = false;
+      if (offset + 1 >= WEEK_DAYS) {
+        break;
+      }
+      continue;
+    }
+
+    const { steps } = await readEligibleDailySteps(date, { simulate, createdAt });
 
     if (offset < WEEK_DAYS) {
       days.push({ date, steps });
@@ -61,6 +75,8 @@ async function readStepHistory(today, { simulate = false } = {}) {
     if (countingStreak) {
       if ((steps ?? 0) > 0) {
         streak += 1;
+      } else if (steps === null) {
+        // Missing/unavailable data is not evidence of a missed day.
       } else if (offset === 0 && !todaySkipped) {
         // Today is still in progress, so keep yesterday's streak alive.
         todaySkipped = true;
@@ -92,6 +108,8 @@ export function walkingStatsQueryKey(today, source = 'health-connect') {
  * no new permissions are requested.
  */
 export function useWalkingStats(today) {
+  const { profile } = useAuth();
+  const createdAt = profile?.created_at ?? null;
   const { simulateStepsEnabled } = useHealthSettings();
   const [availability, setAvailability] = useState({
     status: AVAILABILITY.CHECKING,
@@ -166,16 +184,16 @@ export function useWalkingStats(today) {
     availability.status === AVAILABILITY.READY &&
     permission === PERMISSION.GRANTED;
 
-  // Phase 4: evaluate real Health Connect lifetime totals for step achievements.
+  // Evaluate real Health Connect lifetime totals for step achievements.
   // No-ops when signed out, unavailable, permission denied, or simulated.
-  useStepAchievementAwards({ canReadRealSteps });
+  useStepAchievementAwards({ canReadRealSteps, createdAt });
 
   const stepsQuery = useQuery({
     queryKey: walkingStatsQueryKey(
       today,
       simulateSteps ? 'simulated' : 'health-connect',
     ),
-    queryFn: () => readStepHistory(today, { simulate: simulateSteps }),
+    queryFn: () => readStepHistory(today, { simulate: simulateSteps, createdAt }),
     enabled: canRead && Boolean(today),
     retry: false,
     // Picks up new Health Connect data while the app is open.

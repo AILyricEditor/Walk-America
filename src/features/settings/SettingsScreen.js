@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Switch } from '@/components/ui/switch';
 import { KitProvider } from '@/lib/kit';
 
 import {
   AppHeader,
+  Button,
   Card,
   Screen,
   SectionHeading,
@@ -14,10 +16,17 @@ import {
 import { useSectionBack } from '../../hooks/useSectionBack';
 import { HealthConnectCard } from '../health/HealthConnectCard';
 import { SimulatedStepsControls } from '../health/SimulatedStepsControls';
+import {
+  DEFAULT_STRIDE_LENGTH_METERS,
+  MAX_STRIDE_LENGTH_METERS,
+  MIN_STRIDE_LENGTH_METERS,
+  normalizeStrideLengthMeters,
+} from '../health/walkingStats';
+import { useAuth } from '../../providers/AuthProvider';
 import { useHealthSettings } from '../../providers/HealthSettingsProvider';
 import { useMapSettings } from '../../providers/MapSettingsProvider';
 import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
-import { fontSizes, fontWeights, spacing } from '../../theme';
+import { fontSizes, fontWeights, radii, spacing } from '../../theme';
 
 const APPEARANCE_OPTIONS = [
   { value: 'light', label: 'Light', icon: 'sunny-outline' },
@@ -47,12 +56,47 @@ function SettingRow({ title, description, control, children }) {
 
 export function SettingsScreen({ showBack = false, showMenu = true }) {
   const goBack = useSectionBack();
+  const { profile, saveProfile } = useAuth();
   const { mode, setMode, theme } = useTheme();
   const { rotationEnabled, setRotationEnabled } = useMapSettings();
   const { simulateStepsEnabled, setSimulateStepsEnabled } = useHealthSettings();
   const { colors, textStyles } = theme;
   const styles = useResponsiveThemedStyles(createStyles);
   const version = Constants.expoConfig?.version ?? '1.0.0';
+
+  const savedStride = normalizeStrideLengthMeters(profile?.stride_length_meters);
+  const [strideInput, setStrideInput] = useState(String(savedStride.toFixed(2)));
+  const [strideSaving, setStrideSaving] = useState(false);
+  const [strideError, setStrideError] = useState(null);
+  const [strideSaved, setStrideSaved] = useState(false);
+
+  useEffect(() => {
+    setStrideInput(String(normalizeStrideLengthMeters(profile?.stride_length_meters).toFixed(2)));
+  }, [profile?.stride_length_meters]);
+
+  const handleSaveStride = async () => {
+    const value = Number(strideInput);
+    if (!Number.isFinite(value) || value < MIN_STRIDE_LENGTH_METERS || value > MAX_STRIDE_LENGTH_METERS) {
+      setStrideError(`Enter a value between ${MIN_STRIDE_LENGTH_METERS.toFixed(2)} and ${MAX_STRIDE_LENGTH_METERS.toFixed(2)} meters.`);
+      setStrideSaved(false);
+      return;
+    }
+
+    const normalized = Math.round(value * 100) / 100;
+    setStrideSaving(true);
+    setStrideError(null);
+    setStrideSaved(false);
+
+    try {
+      await saveProfile({ stride_length_meters: normalized });
+      setStrideInput(normalized.toFixed(2));
+      setStrideSaved(true);
+    } catch (saveError) {
+      setStrideError(saveError?.message ?? 'Could not save stride length.');
+    } finally {
+      setStrideSaving(false);
+    }
+  };
 
   return (
     <Screen
@@ -131,6 +175,64 @@ export function SettingsScreen({ showBack = false, showMenu = true }) {
           >
             {simulateStepsEnabled ? <SimulatedStepsControls /> : null}
           </SettingRow>
+        </Card>
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeading title="Walking distance" />
+        <Card style={styles.settingCard}>
+          <View style={styles.settingBlock}>
+            <View style={styles.settingText}>
+              <Text style={textStyles.body}>Stride length</Text>
+              <Text style={textStyles.bodyMuted}>
+                Distance is estimated from your step count using your stride length.
+                The default is {DEFAULT_STRIDE_LENGTH_METERS.toFixed(2)} m.
+              </Text>
+            </View>
+
+            <View style={styles.strideRow}>
+              <TextInput
+                value={strideInput}
+                onChangeText={(value) => {
+                  setStrideInput(value);
+                  setStrideError(null);
+                  setStrideSaved(false);
+                }}
+                keyboardType="decimal-pad"
+                inputMode="decimal"
+                accessibilityLabel="Stride length in meters"
+                style={[
+                  styles.strideInput,
+                  {
+                    color: colors.text,
+                    borderColor: strideError ? colors.error : colors.border,
+                    backgroundColor: colors.surfaceInset,
+                  },
+                ]}
+                placeholder={DEFAULT_STRIDE_LENGTH_METERS.toFixed(2)}
+                placeholderTextColor={colors.textMuted}
+              />
+              <Text style={[textStyles.body, { color: colors.textMuted }]}>m</Text>
+              <View style={styles.strideSaveButton}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label={strideSaving ? 'Saving...' : 'Save'}
+                  onPress={handleSaveStride}
+                  loading={strideSaving}
+                />
+              </View>
+            </View>
+
+            {strideError ? (
+              <Text style={[textStyles.caption, { color: colors.error }]}>{strideError}</Text>
+            ) : null}
+            {strideSaved ? (
+              <Text style={[textStyles.caption, { color: colors.success }]}>
+                Stride length saved. Distance estimates will use this value.
+              </Text>
+            ) : null}
+          </View>
         </Card>
       </View>
 
@@ -245,5 +347,21 @@ const createStyles = ({ colors }, responsive) =>
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.surfaceInset,
+    },
+    strideRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    strideInput: {
+      width: 96,
+      minHeight: 44,
+      borderWidth: 1,
+      borderRadius: radii.md,
+      paddingHorizontal: spacing.sm,
+      fontSize: fontSizes.md,
+    },
+    strideSaveButton: {
+      marginLeft: 'auto',
     },
   });

@@ -1,8 +1,9 @@
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+﻿import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { useAuth } from '../../providers/AuthProvider';
 import { useHealthSettings } from '../../providers/HealthSettingsProvider';
 import { readActivityBetween } from '../health/activitySource';
 import {
@@ -10,6 +11,8 @@ import {
   isAvailable,
   requestStepsPermission,
 } from '../health/health';
+import { normalizeCreatedAt } from '../health/stepEligibility';
+import { readCachedJourneyProgress, writeCachedJourneyProgress } from '../health/progressCache';
 import { WALKING_STATUS } from '../health/useWalkingStats';
 import { startOfLocalDay, toLocalDateString } from '../health/validation';
 import { simulatedHistoryRange } from '../health/simulatedSteps';
@@ -37,33 +40,57 @@ const PERMISSION = {
 const REFRESH_INTERVAL_MS = 60 * 1000;
 const PROGRESS_STALE_TIME_MS = 30 * 1000;
 
-async function readJourneyRange(journey, { simulate }) {
+function clampStartToCreatedAt(startTime, createdAt) {
+  const createdAtIso = normalizeCreatedAt(createdAt);
+  if (!createdAtIso) {
+    return startTime;
+  }
+
+  return createdAtIso > startTime ? createdAtIso : startTime;
+}
+
+async function readJourneyRange(journey, { simulate, createdAt, strideLengthMeters }) {
   // Simulation counts the whole seven-day history shown in Settings, not
   // only activity after the journey's started_at instant. A journey started
   // today would otherwise miss today's earlier simulated windows.
   const { startTime, endTime } = simulate
     ? simulatedHistoryRange()
     : journeyStepRange(journey);
-  return readActivityBetween(startTime, endTime, { simulate });
-}
+  const effectiveStart = simulate ? startTime : clampStartToCreatedAt(startTime, createdAt);
 
-async function readTodayRange({ simulate }) {
-  const now = new Date();
-  const start = startOfLocalDay(now);
-
-  // Just after midnight the range can be empty; report no activity instead of
-  // asking Health Connect for an invalid range.
-  if (now.getTime() <= start.getTime()) {
+  if (new Date(endTime).getTime() <= new Date(effectiveStart).getTime()) {
     return {
-      startTime: start.toISOString(),
-      endTime: now.toISOString(),
-      steps: 0,
-      distanceMeters: 0,
+      startTime: effectiveStart,
+      endTime,
+      steps: null,
+      distanceMeters: null,
+      distanceSource: 'estimated',
+      source: simulate ? 'simulated' : 'health-connect',
     };
   }
 
-  return readActivityBetween(start.toISOString(), now.toISOString(), {
+  return readActivityBetween(effectiveStart, endTime, { simulate, strideLengthMeters });
+}
+
+async function readTodayRange({ simulate, createdAt, strideLengthMeters }) {
+  const now = new Date();
+  const start = startOfLocalDay(now);
+  const startIso = clampStartToCreatedAt(start.toISOString(), createdAt);
+
+  // Just after midnight the range can be empty; report no activity instead of
+  // asking Health Connect for an invalid range.
+  if (now.getTime() <= new Date(startIso).getTime()) {
+    return {
+      startTime: startIso,
+      endTime: now.toISOString(),
+      steps: null,
+      distanceMeters: null,
+    };
+  }
+
+  return readActivityBetween(startIso, now.toISOString(), {
     simulate,
+    strideLengthMeters,
   });
 }
 
@@ -80,6 +107,10 @@ export function useJourneyProgress(
   journeys = [],
   { enabled = true, refreshOnFocus = true } = {},
 ) {
+  const { user, profile } = useAuth();
+  const userId = user?.id ?? null;
+  const createdAt = profile?.created_at ?? null;
+  const strideLengthMeters = profile?.stride_length_meters ?? undefined;
   const queryClient = useQueryClient();
   const { simulateStepsEnabled } = useHealthSettings();
   const [availability, setAvailability] = useState({
@@ -89,7 +120,39 @@ export function useJourneyProgress(
   const [permission, setPermission] = useState(PERMISSION.CHECKING);
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState(null);
+  const [cachedProgress, setCachedProgress] = useState({});
   const todayKey = toLocalDateString();
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadCached() {
+      if (!userId || journeys.length === 0) {
+        if (!cancelled) setCachedProgress({});
+        return;
+      }
+
+      const entries = await Promise.all(
+        journeys.map(async (journey) => {
+          const cached = await readCachedJourneyProgress(userId, journey.id);
+          return [journey.id, cached];
+        }),
+      );
+
+      if (!cancelled) {
+        const next = {};
+        entries.forEach(([id, value]) => {
+          if (value) next[id] = value;
+        });
+        setCachedProgress(next);
+      }
+    }
+
+    loadCached();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, journeys]);
 
   const checkConnection = useCallback(async () => {
     try {
@@ -169,8 +232,14 @@ export function useJourneyProgress(
         journey.id,
         journey.startedAt,
         source,
+        strideLengthMeters,
       ),
-      queryFn: () => readJourneyRange(journey, { simulate: simulateSteps }),
+      queryFn: () =>
+        readJourneyRange(journey, {
+          simulate: simulateSteps,
+          createdAt,
+          strideLengthMeters,
+        }),
       enabled: canRead,
       retry: 1,
       staleTime: PROGRESS_STALE_TIME_MS,
@@ -181,8 +250,9 @@ export function useJourneyProgress(
   // One read shared by every route that started before today, instead of
   // repeating the same midnight-to-now Health Connect aggregate per route.
   const todayQuery = useQuery({
-    queryKey: [...JOURNEY_PROGRESS_QUERY_ROOT, 'today', todayKey, source],
-    queryFn: () => readTodayRange({ simulate: simulateSteps }),
+    queryKey: [...JOURNEY_PROGRESS_QUERY_ROOT, 'today', todayKey, source, strideLengthMeters],
+    queryFn: () =>
+      readTodayRange({ simulate: simulateSteps, createdAt, strideLengthMeters }),
     enabled: canRead && todayFetchesJourneys,
     retry: 1,
     staleTime: PROGRESS_STALE_TIME_MS,
@@ -238,6 +308,25 @@ export function useJourneyProgress(
       const query = queries[index];
 
       if (!canRead) {
+        const cached = cachedProgress[journey.id];
+        if (cached && !simulateSteps) {
+          const calculated = calculateJourneyProgress(journey, cached.steps, {
+            distanceMeters: cached.distanceMeters,
+            todaySteps: cached.todaySteps,
+            todayDistanceMeters: cached.todayDistanceMeters,
+            source: 'health-connect',
+            strideLengthMeters,
+          });
+          if (calculated) {
+            progress[journey.id] = {
+              state: JOURNEY_PROGRESS_STATE.READY,
+              ...calculated,
+              cached: true,
+              syncedAt: cached.syncedAt ?? null,
+            };
+            return;
+          }
+        }
         progress[journey.id] = {
           state: isCheckingAccess
             ? JOURNEY_PROGRESS_STATE.LOADING
@@ -252,6 +341,25 @@ export function useJourneyProgress(
       }
 
       if (query.isError) {
+        const cached = cachedProgress[journey.id];
+        if (cached && !simulateSteps) {
+          const calculated = calculateJourneyProgress(journey, cached.steps, {
+            distanceMeters: cached.distanceMeters,
+            todaySteps: cached.todaySteps,
+            todayDistanceMeters: cached.todayDistanceMeters,
+            source: 'health-connect',
+            strideLengthMeters,
+          });
+          if (calculated) {
+            progress[journey.id] = {
+              state: JOURNEY_PROGRESS_STATE.READY,
+              ...calculated,
+              cached: true,
+              syncedAt: cached.syncedAt ?? null,
+            };
+            return;
+          }
+        }
         progress[journey.id] = {
           state: JOURNEY_PROGRESS_STATE.ERROR,
           message:
@@ -289,11 +397,24 @@ export function useJourneyProgress(
         todaySteps,
         todayDistanceMeters,
         source: activity.source ?? source,
+        strideLengthMeters,
       });
 
-      progress[journey.id] = calculated
-        ? { state: JOURNEY_PROGRESS_STATE.READY, ...calculated }
-        : { state: JOURNEY_PROGRESS_STATE.NO_DATA };
+      if (calculated) {
+        progress[journey.id] = { state: JOURNEY_PROGRESS_STATE.READY, ...calculated };
+
+        if (!simulateSteps && userId) {
+          writeCachedJourneyProgress(userId, journey.id, {
+            steps: activity.steps,
+            distanceMeters: activity.distanceMeters,
+            todaySteps,
+            todayDistanceMeters,
+            syncedAt: new Date().toISOString(),
+          });
+        }
+      } else {
+        progress[journey.id] = { state: JOURNEY_PROGRESS_STATE.NO_DATA };
+      }
     });
 
     return progress;
@@ -305,6 +426,8 @@ export function useJourneyProgress(
     isCheckingAccess,
     simulateSteps,
     source,
+    cachedProgress,
+    userId,
   ]);
 
   let status = WALKING_STATUS.READY;

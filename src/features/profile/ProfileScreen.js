@@ -205,8 +205,11 @@ export function ProfileScreen() {
   const finishedRoutes = useFinishedRoutes(user?.id);
 
   const journey = useMemo(
-    () => summarizeJourney(history.days),
-    [history.days],
+    () =>
+      summarizeJourney(history.days, {
+        strideLengthMeters: profile?.stride_length_meters,
+      }),
+    [history.days, profile?.stride_length_meters],
   );
   const milestones = useMemo(
     () => summarizeMilestones(history.days, DAILY_STEP_GOAL),
