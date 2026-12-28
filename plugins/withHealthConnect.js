@@ -1,6 +1,7 @@
 const { withAndroidManifest } = require('@expo/config-plugins');
 
 const READ_STEPS_PERMISSION = 'android.permission.health.READ_STEPS';
+const READ_HEALTH_DATA_HISTORY_PERMISSION = 'android.permission.health.READ_HEALTH_DATA_HISTORY';
 const HEALTH_CONNECT_PACKAGE = 'com.google.android.apps.healthdata';
 const SHOW_PERMISSIONS_RATIONALE = 'androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE';
 const VIEW_PERMISSION_USAGE = 'android.intent.action.VIEW_PERMISSION_USAGE';
@@ -90,6 +91,7 @@ module.exports = function withHealthConnect(config) {
       activities.find((activity) => activity.$?.['android:name'] === '.MainActivity') ?? null;
 
     addUsesPermission(manifest, READ_STEPS_PERMISSION);
+    addUsesPermission(manifest, READ_HEALTH_DATA_HISTORY_PERMISSION);
     addPackageQuery(manifest, HEALTH_CONNECT_PACKAGE);
 
     if (mainActivity) {

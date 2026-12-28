@@ -59,6 +59,8 @@ class StepsPermissionContract(
 
 class HealthConnectModule : Module() {
   private val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
+  private val historyPermission = "android.permission.health.READ_HEALTH_DATA_HISTORY"
+  private val requestedPermissions = setOf(stepsPermission, historyPermission)
   private var stepsPermissionLauncher: AppContextActivityResultLauncher<String, Set<String>>? = null
 
   private fun requireContext(): Context =
@@ -104,7 +106,7 @@ class HealthConnectModule : Module() {
 
     RegisterActivityContracts {
       stepsPermissionLauncher = registerForActivityResult(
-        StepsPermissionContract(setOf(stepsPermission))
+        StepsPermissionContract(requestedPermissions)
       )
     }
 
@@ -142,7 +144,10 @@ class HealthConnectModule : Module() {
     AsyncFunction("requestStepsPermission") Coroutine { ->
       val client = requireClient()
 
-      if (client.permissionController.getGrantedPermissions().contains(stepsPermission)) {
+      val grantedPermissions = client.permissionController.getGrantedPermissions()
+      val hasSteps = grantedPermissions.contains(stepsPermission)
+      val hasHistory = grantedPermissions.contains(historyPermission)
+      if (hasSteps && hasHistory) {
         return@Coroutine true
       }
 
@@ -155,8 +160,9 @@ class HealthConnectModule : Module() {
         )
       }
 
-      val granted = launcher.launch(STEPS_PERMISSION_INPUT)
-      granted.contains(stepsPermission)
+      val result = launcher.launch(STEPS_PERMISSION_INPUT)
+      // Steps permission is required for this app; history permission enables older data.
+      result.contains(stepsPermission)
     }
 
     AsyncFunction("readDailySteps") Coroutine { date: String ->

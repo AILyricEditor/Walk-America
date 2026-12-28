@@ -188,17 +188,12 @@ export default function HomeScreen() {
               label="Open Health Connect settings"
               icon="settings-outline"
               onPress={() =>
-                openHealthConnectSettings().catch((e) =>
-                  toast.error('Could not open Health Connect settings', {
-                    description: e?.message ?? 'Try opening Health Connect manually.',
-                  }),
-                )
+                openHealthConnectSettings().catch((error) => {
+                  console.warn('openHealthConnectSettings failed', error);
+                })
               }
               style={styles.heroAction}
             />
-            {stats.connectError ? (
-              <Text style={styles.errorText}>{stats.connectError}</Text>
-            ) : null}
           </>
         ) : null}
 

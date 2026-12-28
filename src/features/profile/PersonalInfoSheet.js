@@ -182,11 +182,7 @@ export function PersonalInfoSheet({
             </Text>
           ) : null}
 
-          {history.connectError ? (
-            <Text style={[textStyles.caption, styles.errorText]}>
-              {history.connectError}
-            </Text>
-          ) : null}
+          
 
           {canConnect ? (<>
             <Button
