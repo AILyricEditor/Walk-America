@@ -6,6 +6,7 @@ import { AuthProvider } from './AuthProvider';
 import { HealthSettingsProvider } from './HealthSettingsProvider';
 import { MapSettingsProvider } from './MapSettingsProvider';
 import { AdminRouteDraftProvider } from '../features/admin-import/AdminRouteDraftContext';
+import { AchievementUnlockProvider } from '../features/profile/AchievementUnlockProvider';
 import { NavigationSectionProvider } from './NavigationSectionProvider';
 import { ThemeProvider } from './ThemeProvider';
 import { queryClient } from './queryClient';
@@ -20,7 +21,9 @@ export function AppProviders({ children }) {
               <QueryClientProvider client={queryClient}>
                 <NavigationSectionProvider>
                   <AuthProvider>
-                    <AdminRouteDraftProvider>{children}</AdminRouteDraftProvider>
+                    <AdminRouteDraftProvider>
+                      <AchievementUnlockProvider>{children}</AchievementUnlockProvider>
+                    </AdminRouteDraftProvider>
                   </AuthProvider>
                 </NavigationSectionProvider>
               </QueryClientProvider>

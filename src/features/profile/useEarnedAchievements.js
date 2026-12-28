@@ -14,10 +14,11 @@ export const earnedAchievementsKeys = {
  * The query is keyed by user id for cache isolation, but the fetch itself
  * relies on Supabase auth/RLS and never passes a user id as a filter.
  */
-export function useEarnedAchievements(userId) {
+export function useEarnedAchievements(userId, { refetchInterval } = {}) {
   return useQuery({
     queryKey: earnedAchievementsKeys.list(userId),
     queryFn: fetchEarnedAchievements,
     enabled: Boolean(userId),
+    ...(refetchInterval ? { refetchInterval } : null),
   });
 }

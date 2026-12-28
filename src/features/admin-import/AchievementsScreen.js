@@ -94,19 +94,14 @@ function AchievementList({ items, draft, emptyTitle, emptyBody, onItemPress }) {
   }
 
   return (
-    <ScrollView
-      style={styles.listScroll}
-      contentContainerStyle={styles.list}
-      showsVerticalScrollIndicator={false}
-      nestedScrollEnabled
-    >
+    <View style={styles.list}>
       {items.map((item, index) => (
         <View key={item.id || `item-${index}`}>
           {index > 0 ? <View style={styles.divider} /> : null}
           <AchievementListItem item={item} draft={draft} onPress={() => onItemPress?.(item)} />
         </View>
       ))}
-    </ScrollView>
+    </View>
   );
 }
 
@@ -162,12 +157,17 @@ export function AchievementsScreen() {
         content: loading ? (
           <LoadingState message="Loading achievements." />
         ) : error ? (
-          <View style={styles.tabContent}>
+          <View style={[styles.tabContent, styles.tabContentInner]}>
             <ErrorText message={error} />
             <Button size="sm" variant="secondary" label="Try again" onPress={load} />
           </View>
         ) : (
-          <View style={styles.tabContent}>
+          <ScrollView
+            style={styles.tabContent}
+            contentContainerStyle={styles.tabContentInner}
+            showsVerticalScrollIndicator={false}
+            nestedScrollEnabled
+          >
             <AchievementList
               items={published}
               draft={false}
@@ -177,7 +177,7 @@ export function AchievementsScreen() {
                 router.push({ pathname: '/create-achievement', params: { source: 'standalone', achievementId: item.id } })
               }
             />
-          </View>
+          </ScrollView>
         ),
       },
       {
@@ -187,7 +187,12 @@ export function AchievementsScreen() {
         content: loading ? (
           <LoadingState message="Loading drafts." />
         ) : (
-          <View style={styles.tabContent}>
+          <ScrollView
+            style={styles.tabContent}
+            contentContainerStyle={styles.tabContentInner}
+            showsVerticalScrollIndicator={false}
+            nestedScrollEnabled
+          >
             <AchievementList
               items={drafts}
               draft
@@ -203,7 +208,7 @@ export function AchievementsScreen() {
                 })
               }
             />
-          </View>
+          </ScrollView>
         ),
       },
     ],
@@ -260,14 +265,18 @@ const createStyles = ({ colors }) =>
     },
     card: {
       gap: spacing.md,
+      flex: 1,
+      minHeight: 0,
     },
     tabContent: {
+      flex: 1,
+      minHeight: 360,
+    },
+    tabContentInner: {
       paddingTop: spacing.md,
       gap: spacing.md,
-      maxHeight: 420,
-    },
-    listScroll: {
-      flexGrow: 0,
+      paddingBottom: spacing.xs,
+      flexGrow: 1,
     },
     list: {
       gap: 0,
@@ -284,15 +293,19 @@ const createStyles = ({ colors }) =>
       overflow: 'hidden',
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: 'transparent',
     },
     thumbImage: {
       width: '100%',
       height: '100%',
+      backgroundColor: 'transparent',
     },
     thumbPlaceholder: {
       flex: 1,
+      width: '100%',
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: 'transparent',
     },
     rowBody: {
       flex: 1,
