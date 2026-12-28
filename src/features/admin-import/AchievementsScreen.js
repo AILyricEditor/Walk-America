@@ -23,6 +23,7 @@ const TRIGGER_LABELS = {
 };
 
 function triggerSummary(item) {
+  if (!item.triggerType) return 'No trigger';
   const label = TRIGGER_LABELS[item.triggerType] || 'Trigger';
   if (item.triggerType === TRIGGER_TYPES.REACH_LANDMARK) {
     return item.landmarkName ? `Reach "${item.landmarkName}"` : label;

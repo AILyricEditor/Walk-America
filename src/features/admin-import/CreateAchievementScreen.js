@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
@@ -157,6 +157,7 @@ export function CreateAchievementScreen() {
   const isEditMode = isCatalogEdit || isDraftEdit || isSavedDraftMode;
 
   const goBack = useSectionBack();
+  const router = useRouter();
   const { theme } = useTheme();
   const { textStyles, colors } = theme;
   const styles = useResponsiveThemedStyles(createStyles);
@@ -521,7 +522,7 @@ export function CreateAchievementScreen() {
       };
       setDraftSaveState('success');
       toast.success('Draft saved');
-      setTimeout(() => setDraftSaveState('idle'), 1200);
+      setTimeout(() => router.replace('/achievements'), 650);
     } catch (error) {
       setSubmitError(error?.message || 'Could not save the achievement draft.');
       setDraftSaveState('error');
@@ -628,6 +629,7 @@ export function CreateAchievementScreen() {
         }
       }
       setSaveState('success');
+      const isRouteDraftFlow = Boolean(paramDraftAchievementId) || isDraftMode;
       toast.success(
         paramDraftAchievementId
           ? 'Achievement added to route'
@@ -635,7 +637,13 @@ export function CreateAchievementScreen() {
             ? 'Achievement updated'
             : (isDraftMode ? 'Achievement added to route' : 'Achievement saved')
       );
-      setTimeout(() => goBack(), 650);
+      setTimeout(() => {
+        if (isRouteDraftFlow) {
+          goBack();
+        } else {
+          router.replace('/achievements');
+        }
+      }, 650);
     } catch (error) {
       setSubmitError(error.message);
       setSaveState('error');
