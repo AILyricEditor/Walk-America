@@ -202,7 +202,7 @@ export function PersonalInfoSheet({
               size="sm"
               icon="settings-outline"
               label="Open settings"
-              onPress={() => openHealthConnectSettings().catch(() => {})}
+              onPress={() => openHealthConnectSettings().catch((error) => { console.warn('openHealthConnectSettings failed', error); })}
             />
           </>
           ) : null}

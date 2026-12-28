@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import React, { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   Extrapolation,
@@ -425,7 +425,7 @@ export function Toaster({
   });
 
   return (
-    <GestureHandlerRootView pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.host, style]}>
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.host, style]}>
       {[...mine].reverse().map((t) => (
         <ToastItem
           key={t.id}
@@ -447,7 +447,7 @@ export function Toaster({
           }}
         />
       ))}
-    </GestureHandlerRootView>
+    </View>
   );
 }
 
@@ -1005,7 +1005,7 @@ function IslandToaster({ store, toasts, duration, offset, haptics, reduceMotion,
   const showBar = Number.isFinite(dur);
 
   return (
-    <GestureHandlerRootView pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.host, style]}>
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.host, style]}>
       <View
         pointerEvents="box-none"
         style={[styles.islandLane, { top: offset }]}
@@ -1091,7 +1091,7 @@ function IslandToaster({ store, toasts, duration, offset, haptics, reduceMotion,
           </GestureDetector>
         ) : null}
       </View>
-    </GestureHandlerRootView>
+    </View>
   );
 }
 

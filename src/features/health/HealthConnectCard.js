@@ -177,7 +177,7 @@ export function HealthConnectCard({ style }) {
             variant="secondary"
             label="Open settings"
             icon="settings-outline"
-            onPress={() => openHealthConnectSettings().catch(() => {})}
+            onPress={() => openHealthConnectSettings().catch((error) => { console.warn('openHealthConnectSettings failed', error); })}
           />
         </>
       ) : null}

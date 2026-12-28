@@ -15,6 +15,7 @@ import {
   SectionHeading,
 } from '../../components';
 import { HISTORY_STATUS, useStepHistory } from '../../features/analytics/useStepHistory';
+import { toast } from '../../components/ui/toast';
 import { WALKING_STATUS, useWalkingStats } from '../../features/health/useWalkingStats';
 import { openHealthConnectSettings } from '../../features/health';
 import {
@@ -186,7 +187,13 @@ export default function HomeScreen() {
               variant="secondary"
               label="Open Health Connect settings"
               icon="settings-outline"
-              onPress={() => openHealthConnectSettings().catch(() => {})}
+              onPress={() =>
+                openHealthConnectSettings().catch((e) =>
+                  toast.error('Could not open Health Connect settings', {
+                    description: e?.message ?? 'Try opening Health Connect manually.',
+                  }),
+                )
+              }
               style={styles.heroAction}
             />
             {stats.connectError ? (
@@ -282,6 +289,13 @@ export default function HomeScreen() {
 
       <View style={styles.section}>
         <SectionHeading title="Quick actions" />
+        <Button
+          variant="secondary"
+          label="Show toast"
+          icon="notifications-outline"
+          onPress={() => toast('Hello from Home', { description: 'Toast is working.' })}
+          style={styles.heroAction}
+        />
         <View style={styles.actionGrid}>
           <QuickAction
             icon="trail-sign-outline"

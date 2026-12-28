@@ -6,6 +6,7 @@ import { useHealthSettings } from '../../providers/HealthSettingsProvider';
 import {
   getPermissionStatus,
   isAvailable,
+  openHealthConnectSettings,
   readDailySteps,
   requestStepsPermission,
 } from './health';
@@ -139,8 +140,13 @@ export function useWalkingStats(today) {
 
       if (!result.granted) {
         setConnectError(
-          'Health Connect permission was not granted. Steps cannot be read without it.',
+          'Health Connect permission was not granted. Opening Health Connect settings so you can allow step access.',
         );
+        try {
+          await openHealthConnectSettings();
+        } catch {
+          // If settings cannot be opened, keep the message visible.
+        }
       }
     } catch (error) {
       setConnectError(error.message ?? 'Unable to request Health Connect permission.');

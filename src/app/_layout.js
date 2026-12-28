@@ -207,7 +207,7 @@ function RootNavigator() {
       <StatusBar style={theme.mode === "dark" ? "light" : "dark"} />
       {!showBootScreen ? <FloatingStepButton /> : null}
       <KitProvider scheme={theme.mode}>
-        <Toaster position="top" duration={6000} />
+        <Toaster position="top" duration={6000} offset={50} />
       </KitProvider>
       {showBootScreen ? (
         <View
