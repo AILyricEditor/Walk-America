@@ -626,6 +626,8 @@ export interface DrawerProfileProps {
   status?: DrawerPresence;
   /** Shows a small admin badge on the avatar. */
   admin?: boolean;
+  /** Player level shown in the avatar badge position; takes precedence over `admin`. */
+  level?: number | undefined;
   /** 'row' — avatar beside the text · 'stacked' — large avatar above (Gmail-style). */
   layout?: 'row' | 'stacked';
   /** Makes the block a button (e.g. an account or workspace switcher). */
@@ -644,6 +646,7 @@ export function DrawerProfile({
   glyph,
   status,
   admin = false,
+  level,
   layout = 'row',
   onPress,
   accessory,
@@ -701,14 +704,14 @@ export function DrawerProfile({
         {stacked ? (
           <>
             <View style={styles.profileTop}>
-              <ProfileAvatar name={name} src={src} size={56} status={status} glyph={glyph} admin={admin} />
+              <ProfileAvatar name={name} src={src} size={56} status={status} glyph={glyph} admin={admin} level={level} />
               {trailing}
             </View>
             {text}
           </>
         ) : (
           <>
-            <ProfileAvatar name={name} src={src} size={44} status={status} glyph={glyph} admin={admin} />
+            <ProfileAvatar name={name} src={src} size={44} status={status} glyph={glyph} admin={admin} level={level} />
             {text}
             {trailing}
           </>
@@ -718,7 +721,7 @@ export function DrawerProfile({
   );
 }
 
-export function ProfileAvatar({ name, src, size, status, glyph, admin = false }: { name: string; src?: string | undefined; size: number; status?: DrawerPresence | undefined; glyph?: React.ReactElement | null; admin?: boolean }) {
+export function ProfileAvatar({ name, src, size, status, glyph, admin = false, level }: { name: string; src?: string | undefined; size: number; status?: DrawerPresence | undefined; glyph?: React.ReactElement | null; admin?: boolean; level?: number | undefined }) {
   const { colors, radius, dark, font } = useKit();
   const ff = font.family ? { fontFamily: font.family } : null;
   const ring = useContext(SurfaceContext) ?? colors.card;
@@ -776,7 +779,34 @@ export function ProfileAvatar({ name, src, size, status, glyph, admin = false }:
           ]}
         />
       ) : null}
-      {admin ? <View pointerEvents="none" style={{
+      {level != null && Number.isFinite(level) && level >= 1 ? <View pointerEvents="none" style={{
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: -Math.round(adminHeight * 0.35),
+      alignItems: 'center'
+    }}>
+          <View accessible accessibilityRole="image" accessibilityLabel={`Level ${level}`} style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        height: adminHeight,
+        minWidth: adminHeight,
+        borderRadius: radius.capsule(adminHeight),
+        paddingHorizontal: adminPadding,
+        backgroundColor: colors.primary,
+        borderWidth: adminBorder,
+        borderColor: ring
+      }}>
+            <Text maxFontSizeMultiplier={FONT_CAP} style={[{
+          color: colors.primaryForeground,
+          fontSize: adminFont,
+          fontWeight: '700',
+          letterSpacing: 0.1,
+          textAlign: 'center'
+        }, ff]}>{level}</Text>
+          </View>
+        </View> : admin ? <View pointerEvents="none" style={{
       position: 'absolute',
       left: 0,
       right: 0,

@@ -5,6 +5,7 @@ import { useAuth } from '../../providers/AuthProvider';
 import { readEligibleStepsBetween } from './eligibleSteps';
 import { normalizeCreatedAt } from './stepEligibility';
 import { earnedAchievementsKeys, useEarnedAchievements } from '../profile/useEarnedAchievements';
+import { progressionKeys } from '../profile/useProgression';
 import {
   awardAchievement,
   fetchStepsReachedAchievements,
@@ -148,6 +149,11 @@ export function useStepAchievementAwards({
       if (!cancelled && awardedAny) {
         queryClient.invalidateQueries({
           queryKey: earnedAchievementsKeys.all,
+        });
+        // New EXP may change the player's level; refetching progression
+        // runs the server-side sync for the updated total.
+        queryClient.invalidateQueries({
+          queryKey: progressionKeys.all,
         });
       }
     })()

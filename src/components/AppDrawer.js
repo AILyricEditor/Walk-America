@@ -9,6 +9,7 @@ import { JOURNEY_PROGRESS_STATE } from '../features/active-routes/journeyProgres
 import { useJourneyProgress } from '../features/active-routes/useJourneyProgress';
 import { AvatarPresetIcon } from '../features/profile/AvatarPresetIcon';
 import { resolveAvatar } from '../features/profile/ProfileAvatar';
+import { useProgression } from '../features/profile/useProgression';
 import { alpha, KitProvider } from '../lib/kit';
 import { useAuth } from '../providers/AuthProvider';
 import { useTheme } from '../providers/ThemeProvider';
@@ -186,7 +187,8 @@ export function AppDrawer({ children }) {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
-  const { user, profile, isAdmin } = useAuth();
+  const { user, profile } = useAuth();
+  const progression = useProgression(user?.id);
   const currentRoutes = useCurrentRoutes(user?.id);
   const routes = currentRoutes.data ?? [];
   const progress = useJourneyProgress(routes, {
@@ -277,7 +279,10 @@ export function AppDrawer({ children }) {
       email={user?.email}
       src={avatarSrc}
       glyph={avatarGlyph}
-      admin={isAdmin}
+      level={progression.data?.currentLevel}
+      // Admin badge is temporarily hidden visually in favor of the level
+      // badge (Phase 2). Admin authorization itself is unchanged.
+      admin={false}
       onPress={() => navigate('/profile')}
       accessibilityHint="Open your profile"
       accessory={null}

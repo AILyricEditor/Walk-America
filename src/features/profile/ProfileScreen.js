@@ -50,7 +50,8 @@ import { PersonalInfoSheet } from './PersonalInfoSheet';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfileInfoSheet } from './ProfileInfoSheet';
 import { MenuGroup, MenuRow } from './ProfileMenu';
-import { buildAchievements } from './achievements';
+import { useEarnedAchievements } from './useEarnedAchievements';
+import { useProgression } from './useProgression';
 
 const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
@@ -224,30 +225,14 @@ export function ProfileScreen() {
       journeyItem => journeyItem.status === ACTIVE_ROUTE_STATUS.COMPLETED,
     ).length;
   }, [finishedRoutes.data]);
-  const achievements = useMemo(
-    () =>
-      buildAchievements({
-        totalSteps: milestones.totalSteps,
-        goalDays: milestones.goalDays,
-        longestStreak: milestones.longestStreak,
-        miles: journey.miles,
-        completedJourneys: completedJourneys ?? 0,
-        savedRoutes: savedRoutes.data?.length ?? 0,
-        days: history.days,
-        savedRouteItems: savedRoutes.data ?? [],
-        finishedRoutes: finishedRoutes.data ?? [],
-      }),
-    [
-      completedJourneys,
-      finishedRoutes.data,
-      history.days,
-      journey.miles,
-      milestones.goalDays,
-      milestones.longestStreak,
-      milestones.totalSteps,
-      savedRoutes.data,
-    ],
-  );
+  // Earned achievements only, from user_achievements joined to their
+  // definitions — the same query the unlock popup uses, so new awards
+  // (and seen_at changes) refresh this section automatically.
+  const earnedAchievementsQuery = useEarnedAchievements(user?.id);
+  const achievements = earnedAchievementsQuery.data?.achievements ?? [];
+  // Same shared progression query the avatar badge and drawer read.
+  const progressionQuery = useProgression(user?.id);
+  const progression = progressionQuery.data;
 
   const handleSignIn = useCallback(async () => {
     setStatus('loading');
@@ -605,16 +590,46 @@ export function ProfileScreen() {
       <Reveal delay={140} style={styles.section}>
         <SectionHeading
           title="Achievements"
-          description="Milestones earned from your real activity."
+          description="Achievements you've earned on your journey."
         />
-        <AchievementRail
-          achievements={achievements}
-          onSelect={setSelectedAchievement}
-        />
+        {user && earnedAchievementsQuery.isLoading ? (
+          <LoadingState message="Loading your achievements…" inline />
+        ) : user && earnedAchievementsQuery.isError ? (
+          <Card style={styles.stateCard}>
+            <Text style={textStyles.bodyMuted}>
+              {earnedAchievementsQuery.error?.message ??
+                'Could not load your achievements.'}
+            </Text>
+            <Button
+              variant="secondary"
+              size="sm"
+              label="Try again"
+              onPress={() => earnedAchievementsQuery.refetch()}
+            />
+          </Card>
+        ) : (
+          <AchievementRail
+            achievements={achievements}
+            onSelect={setSelectedAchievement}
+          />
+        )}
       </Reveal>
 
       <Reveal delay={200} style={styles.section}>
         <MenuGroup title="Account & preferences">
+          {user ? (
+            <MenuRow
+              icon="stats-chart-outline"
+              title="Player Level"
+              detail={
+                progression
+                  ? `Level ${progression.currentLevel} · ${progression.totalExp} EXP`
+                  : 'View your level and progress'
+              }
+              value="View Level"
+              onPress={() => router.navigate('/profile/level')}
+            />
+          ) : null}
           <MenuRow
             icon="settings-outline"
             title="Settings"

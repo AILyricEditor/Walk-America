@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ScrollEdgeShadow, useScrollEdges } from '../../components';
 import { useResponsiveThemedStyles, useTheme } from '../../providers/ThemeProvider';
@@ -8,9 +9,12 @@ import { fontSizes, fontWeights, radii, spacing } from '../../theme';
 const BADGE_WIDTH = 132;
 
 /**
- * Horizontal, scrollable badge rail. Renders only milestones that were earned
- * from real data; when none are earned it explains what will unlock one.
- * Badges call `onSelect` when tapped, opening the achievement's details.
+ * Horizontal, scrollable badge rail for the signed-in user's earned
+ * achievements (from `user_achievements`, joined to their definitions).
+ * Each badge shows the real achievement artwork, name and EXP reward;
+ * badges call `onSelect` when tapped, opening the achievement's details.
+ * When nothing has been earned yet, an empty state explains that
+ * achievements will appear here as the journey progresses.
  */
 export function AchievementRail({ achievements = [], onSelect }) {
   const { theme } = useTheme();
@@ -30,9 +34,10 @@ export function AchievementRail({ achievements = [], onSelect }) {
           <Ionicons name="trophy-outline" size={20} color={colors.textMuted} />
         </View>
         <View style={styles.emptyText}>
-          <Text style={textStyles.label}>No milestones yet</Text>
+          <Text style={textStyles.label}>No achievements yet</Text>
           <Text style={textStyles.caption}>
-            Your first tracked day unlocks your first achievement.
+            Your achievements will appear here as you progress through your
+            journey.
           </Text>
         </View>
       </View>
@@ -53,37 +58,33 @@ export function AchievementRail({ achievements = [], onSelect }) {
             styles.badge,
             { backgroundColor: colors.surface, borderColor: colors.border },
           ];
+          const detail = achievement.expReward > 0
+            ? `+${achievement.expReward} EXP`
+            : '';
+          const accessibilityLabel = detail
+            ? `${achievement.name}. ${detail}`
+            : achievement.name;
           const content = (
             <>
-              <View
-                style={[styles.badgeIcon, { backgroundColor: colors.surfaceInset }]}
-              >
-                <Ionicons
-                  name={achievement.icon}
-                  size={20}
-                  color={
-                    achievement.accent === 'highlight'
-                      ? colors.primaryHighlight
-                      : colors.primary
-                  }
-                />
-              </View>
+              <BadgeArtwork achievement={achievement} />
               <Text style={styles.badgeLabel} numberOfLines={1}>
-                {achievement.label}
+                {achievement.name}
               </Text>
-              <Text style={styles.badgeDetail} numberOfLines={2}>
-                {achievement.detail}
-              </Text>
+              {detail ? (
+                <Text style={styles.badgeDetail} numberOfLines={1}>
+                  {detail}
+                </Text>
+              ) : null}
             </>
           );
 
           if (!onSelect) {
             return (
               <View
-                key={achievement.id}
+                key={achievement.achievementId}
                 accessible
                 accessibilityRole="text"
-                accessibilityLabel={`${achievement.label}. ${achievement.detail}`}
+                accessibilityLabel={accessibilityLabel}
                 style={badge}
               >
                 {content}
@@ -93,9 +94,9 @@ export function AchievementRail({ achievements = [], onSelect }) {
 
           return (
             <Pressable
-              key={achievement.id}
+              key={achievement.achievementId}
               accessibilityRole="button"
-              accessibilityLabel={`${achievement.label}. ${achievement.detail}`}
+              accessibilityLabel={accessibilityLabel}
               accessibilityHint="Shows the achievement details"
               onPress={() => onSelect(achievement)}
               style={({ pressed }) => [badge, pressed && styles.badgePressed]}
@@ -110,6 +111,29 @@ export function AchievementRail({ achievements = [], onSelect }) {
         right={edges.right}
         color={colors.background}
       />
+    </View>
+  );
+}
+
+/** Real achievement artwork for a badge, with a trophy tile as fallback. */
+function BadgeArtwork({ achievement }) {
+  const { theme } = useTheme();
+  const { colors } = theme;
+  const styles = useResponsiveThemedStyles(createStyles);
+  const [imageFailed, setImageFailed] = useState(false);
+  const showArtwork = Boolean(achievement.imageUrl) && !imageFailed;
+
+  return showArtwork ? (
+    <Image
+      source={{ uri: achievement.imageUrl }}
+      style={styles.badgeArtwork}
+      resizeMode="cover"
+      accessibilityLabel={achievement.name}
+      onError={() => setImageFailed(true)}
+    />
+  ) : (
+    <View style={[styles.badgeIcon, { backgroundColor: colors.surfaceInset }]}>
+      <Ionicons name="trophy-outline" size={20} color={colors.primary} />
     </View>
   );
 }
@@ -136,6 +160,13 @@ const createStyles = ({ colors }, responsive) =>
       borderRadius: 19,
       alignItems: 'center',
       justifyContent: 'center',
+      marginBottom: spacing.xs,
+    },
+    badgeArtwork: {
+      width: 38,
+      height: 38,
+      borderRadius: radii.sm,
+      backgroundColor: colors.surfaceInset,
       marginBottom: spacing.xs,
     },
     badgeLabel: {

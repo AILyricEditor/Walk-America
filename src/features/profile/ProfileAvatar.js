@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { ProfileAvatar as KitProfileAvatar } from '../../components/ui/drawer';
@@ -7,6 +6,7 @@ import { useAuth } from '../../providers/AuthProvider';
 import { useTheme } from '../../providers/ThemeProvider';
 import { AvatarPresetIcon } from './AvatarPresetIcon';
 import { getAvatarPreset, isAvatarUrl } from './avatars';
+import { useProgression } from './useProgression';
 
 /**
  * Resolves the single avatar value into what should be rendered: a preset,
@@ -42,9 +42,15 @@ function edgeColor(theme) {
  * a thin grey edge. `style`, `onLoad` and `onError` apply to uploaded
  * pictures.
  *
- * Admin status is automatic for the signed-in user. Avatars default to the
- * current user; pass `userId` when rendering someone else so the admin badge
- * is never borrowed from the viewer. `admin` remains an explicit override.
+ * The player's current level (Phase 2) is shown in the compact green badge
+ * at the bottom of the avatar — the position previously used by the admin
+ * badge, which is temporarily hidden visually (admin role logic and
+ * authorization are unchanged; the `admin` prop is still accepted).
+ *
+ * Avatars default to the current user, whose level comes from the shared
+ * progression query (React Query dedupes it across every avatar). Pass
+ * `userId` when rendering someone else so the viewer's level is never
+ * borrowed, or pass an explicit `level` to override.
  */
 export function ProfileAvatar({
   avatar,
@@ -55,12 +61,17 @@ export function ProfileAvatar({
   onError,
   admin,
   userId,
+  level,
 }) {
   const { theme } = useTheme();
-  const { user, isAdmin } = useAuth();
+  const { user } = useAuth();
   const resolved = resolveAvatar(avatar);
-  const showAdmin =
-    admin ?? (isAdmin && (!userId || userId === user?.id));
+  const isOwnAvatar = !userId || userId === user?.id;
+  const progressionQuery = useProgression(isOwnAvatar ? user?.id : null);
+  const currentLevel =
+    level ?? progressionQuery.data?.currentLevel;
+  const showLevelBadge =
+    Number.isFinite(Number(currentLevel)) && Number(currentLevel) >= 1;
 
   let content;
 
@@ -112,17 +123,18 @@ export function ProfileAvatar({
     );
   }
 
-  if (!showAdmin) {
+  if (!showLevelBadge) {
     return content;
   }
 
-  // Scale the badge with the avatar, but keep it legible on small avatars and
-  // from dominating large ones.
-  const badgeHeight = Math.max(12, Math.min(30, Math.round(size * 0.32)));
-  const badgeIconSize = Math.max(7, Math.round(badgeHeight * 0.55));
-  const badgeFontSize = Math.max(7, Math.round(badgeHeight * 0.44));
-  const badgePadding = Math.max(3, Math.round(badgeHeight * 0.28));
-  const badgeGap = Math.max(1, Math.round(badgeHeight * 0.12));
+  // Same placement and scaling as the former admin badge: centered on the
+  // bottom edge, overlapping the avatar. It is absolutely positioned inside
+  // a fixed size×size wrapper, so appearing once progression loads never
+  // shifts layout. Scale with the avatar, but keep the number legible on
+  // small avatars and from dominating large ones.
+  const badgeHeight = Math.max(14, Math.min(30, Math.round(size * 0.32)));
+  const badgeFontSize = Math.max(8, Math.round(badgeHeight * 0.5));
+  const badgePadding = Math.max(4, Math.round(badgeHeight * 0.3));
   const badgeBorderWidth = Math.max(1, Math.round(badgeHeight * 0.08));
 
   return (
@@ -131,36 +143,31 @@ export function ProfileAvatar({
       <View
         pointerEvents="none"
         style={[
-          styles.adminBadgeWrap,
+          styles.levelBadgeWrap,
           { bottom: -Math.round(badgeHeight * 0.35) },
         ]}
       >
         <View
           accessible
           accessibilityRole="image"
-          accessibilityLabel="Administrator"
+          accessibilityLabel={`Level ${Number(currentLevel)}`}
           style={[
-            styles.adminBadge,
+            styles.levelBadge,
             {
               height: badgeHeight,
+              minWidth: badgeHeight,
               borderRadius: badgeHeight / 2,
               paddingHorizontal: badgePadding,
-              gap: badgeGap,
               borderWidth: badgeBorderWidth,
               borderColor: theme.colors.background,
               backgroundColor: theme.colors.primary,
             },
           ]}
         >
-          <Ionicons
-            name="shield-checkmark"
-            size={badgeIconSize}
-            color={theme.colors.onPrimary}
-          />
           <Text
             numberOfLines={1}
             style={[
-              styles.adminBadgeLabel,
+              styles.levelBadgeLabel,
               {
                 fontSize: badgeFontSize,
                 lineHeight: badgeFontSize + 2,
@@ -168,7 +175,7 @@ export function ProfileAvatar({
               },
             ]}
           >
-            Admin
+            {Number(currentLevel)}
           </Text>
         </View>
       </View>
@@ -177,20 +184,21 @@ export function ProfileAvatar({
 }
 
 const styles = StyleSheet.create({
-  adminBadgeWrap: {
+  levelBadgeWrap: {
     position: 'absolute',
     left: 0,
     right: 0,
     alignItems: 'center',
   },
-  adminBadge: {
+  levelBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  adminBadgeLabel: {
+  levelBadgeLabel: {
     fontWeight: '700',
     letterSpacing: 0.1,
     includeFontPadding: false,
+    textAlign: 'center',
   },
 });

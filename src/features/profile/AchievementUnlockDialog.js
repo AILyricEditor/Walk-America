@@ -16,7 +16,7 @@ import { achievementImageUrl } from '../admin-import/achievementsApi';
  * unlock together they are presented one at a time by the provider; this
  * dialog only ever renders the head of that queue.
  */
-export function AchievementUnlockDialog({ achievement, position, total, onDismiss }) {
+export function AchievementUnlockDialog({ achievement, position, total, error, onDismiss }) {
   const { theme } = useTheme();
   const { colors } = theme;
   const styles = useThemedStyles(createStyles);
@@ -29,12 +29,12 @@ export function AchievementUnlockDialog({ achievement, position, total, onDismis
   return (
     <AppDialog
       open={open}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) {
-          onDismiss();
-        }
-      }}
+      // No onOpenChange dismissal: the dialog is not dismissible, so the
+      // Continue button (whose promise resolves only after seen_at is
+      // persisted) is the single dismissal path. Reacting to onOpenChange
+      // too would dismiss the next queued achievement sight-unseen.
       tone="success"
+      error={error || undefined}
       icon={false}
       dismissible={false}
       title="Achievement Unlocked!"
