@@ -165,38 +165,44 @@ function RootNavigator() {
     Boolean(session) &&
     !showBootScreen &&
     getRouteKind(segments) === ROUTE_KIND.SECONDARY;
+  // Only mount the drawer for the main authenticated app shell. Auth/onboarding
+  // routes don't use it, and skipping it avoids drawer touch interception there.
+  const showDrawer =
+    Boolean(session) && !inAuth && !inCallback && !inOnboarding;
+
+  const appShell = (
+    <View style={styles.shell}>
+      <View style={styles.navigator}>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            animation: "none",
+            contentStyle: { backgroundColor: theme.colors.background },
+          }}
+        >
+          <Stack.Protected
+            guard={canAccessApp}
+            redirectTo={protectedRedirectTo}
+          >
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="settings" />
+          </Stack.Protected>
+          <Stack.Screen name="(auth)" options={{ animation: "none" }} />
+          <Stack.Screen
+            name="onboarding"
+            options={{ animation: "none" }}
+          />
+          <Stack.Screen name="auth-callback" />
+        </Stack>
+      </View>
+      {showBottomNav ? <AppBottomNav /> : null}
+    </View>
+  );
 
   return (
     <>
       <RouteTransitionProvider>
-        <AppDrawer>
-          <View style={styles.shell}>
-            <View style={styles.navigator}>
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  animation: "none",
-                  contentStyle: { backgroundColor: theme.colors.background },
-                }}
-              >
-                <Stack.Protected
-                  guard={canAccessApp}
-                  redirectTo={protectedRedirectTo}
-                >
-                  <Stack.Screen name="(tabs)" />
-                  <Stack.Screen name="settings" />
-                </Stack.Protected>
-                <Stack.Screen name="(auth)" options={{ animation: "none" }} />
-                <Stack.Screen
-                  name="onboarding"
-                  options={{ animation: "none" }}
-                />
-                <Stack.Screen name="auth-callback" />
-              </Stack>
-            </View>
-            {showBottomNav ? <AppBottomNav /> : null}
-          </View>
-        </AppDrawer>
+        {showDrawer ? <AppDrawer>{appShell}</AppDrawer> : appShell}
       </RouteTransitionProvider>
       <StatusBar style={theme.mode === "dark" ? "light" : "dark"} />
       {!showBootScreen ? <FloatingStepButton /> : null}
