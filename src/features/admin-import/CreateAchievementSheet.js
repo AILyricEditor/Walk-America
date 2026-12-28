@@ -211,8 +211,8 @@ export function CreateAchievementSheet({ open, onClose, initialLandmarkId = null
               <Button
                 size="xs"
                 variant="secondary"
-                label={promptCopied ? 'Copied' : 'Copy Prompt'}
-                icon={promptCopied ? 'checkmark' : 'copy-outline'}
+                label="Prompt"
+                icon="copy-outline"
                 onPress={handleCopyPrompt}
               />
               <Pressable

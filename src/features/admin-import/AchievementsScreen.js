@@ -1,6 +1,6 @@
 ﻿import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppHeader, Button, Card, LoadingState, Screen } from '../../components';
@@ -11,7 +11,7 @@ import { useResponsiveThemedStyles, useTheme } from '../../providers/ThemeProvid
 import { fontWeights, radii, spacing } from '../../theme';
 import { AdminOnlyGate } from './AdminOnlyGate';
 import { useAdminRouteDraft } from './AdminRouteDraftContext';
-import { fetchAchievements } from './achievementsApi';
+import { fetchAchievementDrafts, fetchAchievements } from './achievementsApi';
 import { TRIGGER_TYPES } from './achievementValidation';
 
 const TRIGGER_LABELS = {
@@ -35,7 +35,7 @@ function AchievementListItem({ item, draft, onPress }) {
   const { theme } = useTheme();
   const { colors, textStyles } = theme;
   const styles = useResponsiveThemedStyles(createStyles);
-  const imageUri = draft ? item.image?.uri : item.imageUrl;
+  const imageUri = item.imageUrl || item.image?.uri || item.image?.url || null;
   const [thumbSize, setThumbSize] = useState(52);
 
   return (
@@ -118,6 +118,7 @@ export function AchievementsScreen() {
   const { draft } = useAdminRouteDraft();
 
   const [published, setPublished] = useState([]);
+  const [savedDrafts, setSavedDrafts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -125,8 +126,12 @@ export function AchievementsScreen() {
     setLoading(true);
     setError(null);
     try {
-      const items = await fetchAchievements('');
+      const [items, drafts] = await Promise.all([
+        fetchAchievements(''),
+        fetchAchievementDrafts(),
+      ]);
       setPublished(items);
+      setSavedDrafts(drafts);
     } catch (e) {
       setError(e?.message || 'Could not load achievements.');
     } finally {
@@ -134,11 +139,18 @@ export function AchievementsScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
 
-  const drafts = draft?.achievements ?? [];
+  const routeDrafts = (draft?.achievements ?? []).map((item) => ({
+    ...item,
+    _draftKind: 'route',
+  }));
+  const dbDrafts = savedDrafts.map((item) => ({ ...item, _draftKind: 'saved' }));
+  const drafts = [...dbDrafts, ...routeDrafts];
 
   const tabs = useMemo(
     () => [
@@ -147,7 +159,7 @@ export function AchievementsScreen() {
         label: 'Published',
         badge: published.length,
         content: loading ? (
-          <LoadingState message="Loading achievements…" />
+          <LoadingState message="Loading achievements." />
         ) : error ? (
           <View style={styles.tabContent}>
             <ErrorText message={error} />
@@ -171,22 +183,30 @@ export function AchievementsScreen() {
         value: 'drafts',
         label: 'Drafts',
         badge: drafts.length,
-        content: (
+        content: loading ? (
+          <LoadingState message="Loading drafts." />
+        ) : (
           <View style={styles.tabContent}>
             <AchievementList
               items={drafts}
               draft
               emptyTitle="No draft achievements"
-              emptyBody="Achievements you add to a route import draft will appear here until the route is published."
+              emptyBody="Save an in-progress achievement as a draft, or add one to a route import draft."
               onItemPress={(item) =>
-                router.push({ pathname: '/create-achievement', params: { source: 'draft', draftAchievementId: item.id } })
+                router.push({
+                  pathname: '/create-achievement',
+                  params:
+                    item._draftKind === 'route'
+                      ? { source: 'draft', draftAchievementId: item.id }
+                      : { source: 'standalone', draftId: item.id },
+                })
               }
             />
           </View>
         ),
       },
     ],
-    [published.length, drafts, loading, error, load]
+    [published, drafts, loading, error, load, router]
   );
 
   return (

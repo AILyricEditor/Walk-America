@@ -16,6 +16,9 @@ export const ACHIEVEMENT_ARTWORK_BUCKET = 'achievement-artwork';
 const ACHIEVEMENT_SELECT =
   'id, name, description, image_path, exp_reward, trigger_type, trigger_amount, landmark_id, created_at, updated_at, landmark:official_route_landmarks!landmark_id(name)';
 
+const ACHIEVEMENT_DRAFT_SELECT =
+  'id, name, description, image_path, exp_reward, trigger_type, trigger_amount, landmark_id, created_at, updated_at, landmark:official_route_landmarks!landmark_id(name)';
+
 function requireClient() {
   if (!isSupabaseConfigured || !supabase) {
     throw new Error(
@@ -59,6 +62,58 @@ function mapAchievementRow(row) {
     landmarkName: row.landmark?.name ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+function mapAchievementDraftRow(row) {
+  return {
+    id: row.id,
+    name: row.name ?? '',
+    description: row.description ?? '',
+    imagePath: row.image_path ?? null,
+    imageUrl: achievementImageUrl(row.image_path),
+    expReward: row.exp_reward == null ? null : Number(row.exp_reward),
+    triggerType: row.trigger_type ?? '',
+    triggerAmount: row.trigger_amount == null ? null : Number(row.trigger_amount),
+    landmarkId: row.landmark_id ?? null,
+    landmarkName: row.landmark?.name ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function normalizeAchievementDraftPayload(values = {}) {
+  const name = String(values.name ?? '').trim();
+  const description = String(values.description ?? '').trim();
+  const triggerType = String(values.triggerType ?? '').trim() || null;
+  const landmarkId = values.landmarkId || null;
+
+  const expRewardRaw = values.expReward;
+  let expReward = null;
+  if (expRewardRaw !== '' && expRewardRaw != null) {
+    const parsed = Number(expRewardRaw);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      expReward = Math.round(parsed);
+    }
+  }
+
+  const amountRaw = values.triggerAmount;
+  let triggerAmount = null;
+  if (amountRaw !== '' && amountRaw != null) {
+    const parsed = Number(amountRaw);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      triggerAmount = parsed;
+    }
+  }
+
+  return {
+    name: name || null,
+    description: description || null,
+    image_path: values.imagePath ?? null,
+    exp_reward: expReward,
+    trigger_type: triggerType,
+    trigger_amount: triggerAmount,
+    landmark_id: landmarkId,
   };
 }
 
@@ -203,4 +258,76 @@ export async function updateCatalogAchievement(id, {
     throw friendlyError(error, 'Could not update the achievement.');
   }
   return mapAchievementRow(data);
+}
+
+/** Draft achievements (partial, work-in-progress). */
+export async function fetchAchievementDrafts() {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('achievement_drafts')
+    .select(ACHIEVEMENT_DRAFT_SELECT)
+    .order('updated_at', { ascending: false })
+    .limit(100);
+
+  if (error) {
+    throw friendlyError(error, 'Could not load achievement drafts.');
+  }
+  return (data ?? []).map(mapAchievementDraftRow);
+}
+
+export async function fetchAchievementDraftById(id) {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('achievement_drafts')
+    .select(ACHIEVEMENT_DRAFT_SELECT)
+    .eq('id', id)
+    .single();
+
+  if (error) {
+    throw friendlyError(error, 'Could not load the achievement draft.');
+  }
+  return mapAchievementDraftRow(data);
+}
+
+export async function createAchievementDraft(values) {
+  const client = requireClient();
+  const payload = normalizeAchievementDraftPayload(values);
+  const { data, error } = await client
+    .from('achievement_drafts')
+    .insert(payload)
+    .select(ACHIEVEMENT_DRAFT_SELECT)
+    .single();
+
+  if (error) {
+    throw friendlyError(error, 'Could not save the achievement draft.');
+  }
+  return mapAchievementDraftRow(data);
+}
+
+export async function updateAchievementDraft(id, values) {
+  const client = requireClient();
+  const payload = normalizeAchievementDraftPayload(values);
+  const { data, error } = await client
+    .from('achievement_drafts')
+    .update(payload)
+    .eq('id', id)
+    .select(ACHIEVEMENT_DRAFT_SELECT)
+    .single();
+
+  if (error) {
+    throw friendlyError(error, 'Could not update the achievement draft.');
+  }
+  return mapAchievementDraftRow(data);
+}
+
+export async function deleteAchievementDraft(id) {
+  const client = requireClient();
+  const { error } = await client
+    .from('achievement_drafts')
+    .delete()
+    .eq('id', id);
+
+  if (error) {
+    throw friendlyError(error, 'Could not delete the achievement draft.');
+  }
 }

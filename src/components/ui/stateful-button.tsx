@@ -60,6 +60,8 @@ export interface StatefulButtonProps {
   haptics?: boolean;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
+  /** Merged into the inner button surface (background, border, radius, padding). */
+  surfaceStyle?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
   /** Tailwind classes on the root (NativeWind / Uniwind). */
   className?: string | undefined;
@@ -255,7 +257,8 @@ export function StatefulButton({
   haptics = true,
   accessibilityLabel,
   style,
-    className,
+  surfaceStyle,
+  className,
   textStyle,
 }: StatefulButtonProps) {
   const { colors, radius, dark, font, labels: kitLabels } = useKit();
@@ -300,9 +303,9 @@ export function StatefulButton({
       { bg: bad, fg: colors.dangerForeground, border: alpha(bad, 0) },
     ],
     secondary: [
-      { bg: color ? alpha(color, soft) : colors.secondary, fg: color ?? colors.secondaryForeground, border: alpha(colors.secondary, 0) },
-      { bg: alpha(ok, soft), fg: ok, border: alpha(ok, 0) },
-      { bg: alpha(bad, soft), fg: bad, border: alpha(bad, 0) },
+      { bg: color ? alpha(color, soft) : colors.secondary, fg: color ?? colors.secondaryForeground, border: color ? alpha(color, 0.5) : colors.border },
+      { bg: alpha(ok, soft), fg: ok, border: alpha(ok, 0.35) },
+      { bg: alpha(bad, soft), fg: bad, border: alpha(bad, 0.35) },
     ],
     outline: [
       { bg: alpha(color ?? colors.foreground, 0), fg: color ?? colors.foreground, border: color ? alpha(color, 0.5) : colors.border },
@@ -318,7 +321,7 @@ export function StatefulButton({
   const look = looks[variant];
   const toneIndex = current === 'success' ? 1 : current === 'error' ? 2 : 0;
   const fg = look[toneIndex].fg;
-  const bw = variant === 'outline' ? StyleSheet.hairlineWidth * 2 : 0;
+  const bw = variant === 'outline' || variant === 'secondary' ? StyleSheet.hairlineWidth * 2 : 0;
 
   // JS driver (layout + colour + SVG) — on the surface, the icon slot and the stroke.
   const [tone] = useState(() => new Animated.Value(toneIndex));
@@ -475,6 +478,7 @@ export function StatefulButton({
                 opacity: disabled ? 0.5 : 1,
               },
               !block && width ? { width } : null,
+              surfaceStyle,
             ]}
           >
             {pressed ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: wash }]} /> : null}

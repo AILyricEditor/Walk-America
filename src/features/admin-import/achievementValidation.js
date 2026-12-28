@@ -96,7 +96,7 @@ export function getTriggersForCategory(category) {
 }
 
 export const AI_PROMPT_TEMPLATE =
-  'Create a polished, collectible achievement badge for a walking adventure app. Design a distinctive emblem representing [ACHIEVEMENT NAME]. Use a bold, recognizable central illustration, clean silhouettes, rich colors, and a decorative badge border. The artwork should remain readable at small sizes on a mobile screen. Center the entire badge with generous padding. Use a transparent background. No text, letters, numbers, watermark, or surrounding scenery.';
+  'Create a polished, collectible achievement badge for a walking adventure app. Design a distinctive emblem representing [ACHIEVEMENT NAME]. Use a bold, recognizable central illustration, clean silhouettes, rich colors, and a decorative badge border. The artwork should remain readable at small sizes on a mobile screen. Center the entire badge with generous padding. Use a transparent background. No text, letters, (numbers are allowed where necessary), watermark, or surrounding scenery.';
 
 export function achievementAiPrompt(name) {
   const trimmed = String(name ?? '').trim();

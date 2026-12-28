@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FloatingInput } from '@/components/ui/floating-input';
+import { StatefulButton } from '../../components/ui/stateful-button';
 
 import {
   Button,
@@ -60,6 +61,7 @@ function StepActions({
   onContinue,
   continueLabel = 'Continue',
   continueVariant = 'primary',
+  continueStateful = false,
   loading = false,
   backLoading = false,
   disabled = false,
@@ -82,14 +84,24 @@ function StepActions({
         />
       </View>
       <View style={[styles.actionButton, styles.actionButtonContinue]}>
-        <Button
-          variant={continueVariant}
-          label={continueLabel}
-          onPress={onContinue}
-          loading={loading && !backLoading}
-          disabled={disabled || backLoading}
-          fullWidth
-        />
+        {continueStateful ? (
+          <StatefulButton
+            onPress={onContinue}
+            disabled={disabled || backLoading}
+            block
+          >
+            {continueLabel}
+          </StatefulButton>
+        ) : (
+          <Button
+            variant={continueVariant}
+            label={continueLabel}
+            onPress={onContinue}
+            loading={loading && !backLoading}
+            disabled={disabled || backLoading}
+            fullWidth
+          />
+        )}
       </View>
     </View>
   );
@@ -375,6 +387,7 @@ export function OnboardingScreen() {
       router.replace('/');
     } catch (finishError) {
       setError(finishError?.message ?? 'Could not finish onboarding.');
+      throw finishError;
     } finally {
       setSaving(false);
     }
@@ -812,11 +825,16 @@ export function OnboardingScreen() {
                   </View>
                 </Card>
 
+                <Text style={[styles.finishHint, { color: colors.textMuted }]}>
+                  Your first name is used for small map labels.
+                </Text>
+
                 <StepActions
                   onBack={handleBack}
                   backLoading={pendingBack}
                   onContinue={handleFinish}
                   continueLabel="Finish"
+                  continueStateful
                   loading={saving}
                 />
               </View>
@@ -1087,6 +1105,12 @@ const createStyles = ({ colors }, responsive) =>
     summaryName: {
       fontSize: fontSizes.lg,
       fontWeight: fontWeights.semibold,
+    },
+    finishHint: {
+      fontSize: 11,
+      lineHeight: 14,
+      marginTop: -spacing.xs,
+      textAlign: 'center',
     },
     center: {
       flex: 1,

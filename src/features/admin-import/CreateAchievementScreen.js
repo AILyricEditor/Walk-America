@@ -1,4 +1,4 @@
-﻿import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
@@ -24,6 +24,7 @@ import {
 import { Select } from '../../components/ui/select';
 import { ErrorText } from '../../components/ErrorText';
 import { StatefulButton } from '../../components/ui/stateful-button';
+import { toast } from '../../components/ui/toast';
 import { useSectionBack } from '../../hooks/useSectionBack';
 import { KitProvider } from '../../lib/kit';
 import { darkColors, lightColors } from '../../theme';
@@ -41,7 +42,7 @@ function kitColors(colors) {
     input: colors.border,
     primary: colors.primary,
     primaryForeground: colors.onPrimary,
-    secondary: colors.surfaceInset,
+    secondary: colors.surfaceElevated,
     secondaryForeground: colors.text,
     accent: colors.primary,
     accentForeground: colors.onPrimary,
@@ -72,9 +73,13 @@ import {
   validateAchievementForm,
 } from './achievementValidation';
 import {
+  createAchievementDraft,
   createCatalogAchievement,
+  deleteAchievementDraft,
   fetchAchievementById,
+  fetchAchievementDraftById,
   fetchOfficialLandmarks,
+  updateAchievementDraft,
   updateCatalogAchievement,
   uploadAchievementArtwork,
 } from './achievementsApi';
@@ -142,10 +147,14 @@ export function CreateAchievementScreen() {
   const paramDraftAchievementId = Array.isArray(params.draftAchievementId)
     ? params.draftAchievementId[0]
     : params.draftAchievementId;
+  const paramDraftId = Array.isArray(params.draftId)
+    ? params.draftId[0]
+    : params.draftId;
   const isDraftMode = source !== 'standalone';
   const isCatalogEdit = Boolean(paramAchievementId);
   const isDraftEdit = Boolean(paramDraftAchievementId);
-  const isEditMode = isCatalogEdit || isDraftEdit;
+  const isSavedDraftMode = Boolean(paramDraftId);
+  const isEditMode = isCatalogEdit || isDraftEdit || isSavedDraftMode;
 
   const goBack = useSectionBack();
   const { theme } = useTheme();
@@ -178,6 +187,8 @@ export function CreateAchievementScreen() {
   const [aiOpen, setAiOpen] = useState(false);
   const [promptCopied, setPromptCopied] = useState(false);
   const [saveState, setSaveState] = useState('idle');
+  const [draftSaveState, setDraftSaveState] = useState('idle');
+  const [savedDraftId, setSavedDraftId] = useState(paramDraftId || null);
   const [submitError, setSubmitError] = useState(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const savingRef = useRef(false);
@@ -249,7 +260,23 @@ export function CreateAchievementScreen() {
         });
       return () => { cancelled = true; };
     }
-  }, [isEditMode, paramAchievementId, paramDraftAchievementId, draft.achievements]);
+
+    if (paramDraftId) {
+      let cancelled = false;
+      fetchAchievementDraftById(paramDraftId)
+        .then((data) => {
+          if (cancelled) return;
+          setSavedDraftId(data.id);
+          apply(data);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setSubmitError(err?.message || 'Could not load achievement draft.');
+          setLoadingExisting(false);
+        });
+      return () => { cancelled = true; };
+    }
+  }, [isEditMode, paramAchievementId, paramDraftAchievementId, paramDraftId, draft.achievements]);
 
   // Persisted landmarks are only needed for standalone reach triggers.
   const [officialLandmarks, setOfficialLandmarks] = useState(null);
@@ -438,6 +465,71 @@ export function CreateAchievementScreen() {
     }
   };
 
+  const handleSaveDraft = async () => {
+    if (savingRef.current || saveState === 'success' || draftSaveState === 'loading') {
+      return;
+    }
+    if (isDraftMode || isCatalogEdit) {
+      return;
+    }
+
+    savingRef.current = true;
+    setDraftSaveState('loading');
+    setSubmitError(null);
+
+    try {
+      let imagePath = existingImagePath ?? null;
+      if (imageAsset?.base64) {
+        const uploadKey = savedDraftId || `draft-${user?.id ?? 'admin'}-${Date.now()}`;
+        const uploaded = await uploadAchievementArtwork(imageAsset, `achievement-draft-${uploadKey}`);
+        imagePath = uploaded.path;
+      } else if (!imageAsset) {
+        imagePath = null;
+      }
+
+      const payload = {
+        name,
+        description,
+        imagePath,
+        expReward,
+        triggerType,
+        triggerAmount,
+        landmarkId: triggerType === TRIGGER_TYPES.REACH_LANDMARK ? (landmarkId || null) : null,
+      };
+
+      const saved = savedDraftId
+        ? await updateAchievementDraft(savedDraftId, payload)
+        : await createAchievementDraft(payload);
+
+      setSavedDraftId(saved.id);
+      setExistingImagePath(saved.imagePath ?? imagePath ?? null);
+      if (saved.imageUrl || imagePath) {
+        setImageAsset((prev) =>
+          prev
+            ? { ...prev, base64: null, existing: true, uri: prev.uri || saved.imageUrl || '' }
+            : prev
+        );
+      }
+      initialRef.current = {
+        name,
+        description,
+        expReward,
+        triggerType,
+        triggerAmount,
+        landmarkId: triggerType === TRIGGER_TYPES.REACH_LANDMARK ? (landmarkId || '') : '',
+        imageKey: saved.imageUrl || saved.imagePath || imagePath || '',
+      };
+      setDraftSaveState('success');
+      toast.success('Draft saved');
+      setTimeout(() => setDraftSaveState('idle'), 1200);
+    } catch (error) {
+      setSubmitError(error?.message || 'Could not save the achievement draft.');
+      setDraftSaveState('error');
+    } finally {
+      savingRef.current = false;
+    }
+  };
+
   const handleSave = async () => {
     if (savingRef.current || saveState === 'success') {
       return;
@@ -458,6 +550,7 @@ export function CreateAchievementScreen() {
 
     savingRef.current = true;
     setSaveState('loading');
+    setDraftSaveState('idle');
     setSubmitError(null);
 
     try {
@@ -524,6 +617,14 @@ export function CreateAchievementScreen() {
             triggerAmount: amount,
             landmarkId: resolvedLandmarkId,
           });
+        }
+
+        if (savedDraftId && !paramAchievementId && !isDraftMode) {
+          try {
+            await deleteAchievementDraft(savedDraftId);
+          } catch {
+            // Draft cleanup is best-effort; the achievement was already published.
+          }
         }
       }
       setSaveState('success');
@@ -684,8 +785,8 @@ export function CreateAchievementScreen() {
                 <Button
                   size="xs"
                   variant="secondary"
-                  label={promptCopied ? 'Copied' : 'Copy Prompt'}
-                  icon={promptCopied ? 'checkmark' : 'copy-outline'}
+                  label="Prompt"
+                  icon="copy-outline"
                   onPress={handleCopyPrompt}
                 />
                 <Pressable
@@ -871,29 +972,45 @@ export function CreateAchievementScreen() {
               size="lg"
               color={colors.primary}
               state={saveState}
-              loadingText="Savingâ€¦"
+              disabled={draftSaveState === 'loading'}
+              loadingText="Saving..."
               successText={isCatalogEdit ? 'Changes published' : 'Achievement saved'}
               errorText="Try again"
               onPress={handleSave}
             >
               {isCatalogEdit ? 'Publish changes' : 'Create Achievement'}
             </StatefulButton>
-          {submitError && saveState === 'error' ? (
+          {submitError && (saveState === 'error' || draftSaveState === 'error') ? (
             <ErrorText message={submitError} />
           ) : null}
-          {!isCatalogEdit ? (
-            <Button
+          {!isCatalogEdit && !isDraftMode ? (
+            <StatefulButton
+              block
+              size="lg"
               variant="secondary"
-              label="Save Draft"
-              icon="bookmark-outline"
+              state={draftSaveState}
               disabled={saveState === 'loading'}
-              onPress={handleSave}
-            />
+              loadingText="Saving draft..."
+              successText="Draft saved"
+              errorText="Try again"
+              onPress={handleSaveDraft}
+              surfaceStyle={{
+                minHeight: 48,
+                paddingHorizontal: spacing.lg,
+                borderRadius: radii.md,
+              }}
+              textStyle={{
+                fontSize: 15,
+                fontWeight: fontWeights.semibold,
+              }}
+            >
+              Save Draft
+            </StatefulButton>
           ) : null}
           <Button
             variant="ghost"
             label="Cancel"
-            disabled={saveState === 'loading'}
+            disabled={saveState === 'loading' || draftSaveState === 'loading'}
             onPress={requestBack}
           />
         </View>
