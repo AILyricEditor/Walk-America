@@ -1,8 +1,9 @@
 ﻿import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { Badge, Button, Card, LoadingState } from '../../components';
+import { Select } from '../../components/ui/select';
 import { useAuth } from '../../providers/AuthProvider';
 import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
 import { fontSizes, fontWeights, radii, spacing } from '../../theme';
@@ -61,6 +62,7 @@ export function HealthConnectOnboardingStep() {
   const [checkingPermission, setCheckingPermission] = useState(true);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState(null);
+  const [tutorialApp, setTutorialApp] = useState('samsung');
 
   const check = useCallback(async () => {
     setError(null);
@@ -110,27 +112,18 @@ export function HealthConnectOnboardingStep() {
 
   return (
     <View style={styles.container}>
-      <Text style={[styles.title, { color: colors.text }]}>Connect Health Connect</Text>
+      <View style={styles.titleRow}>
+        <Image
+          source={require('../../../assets/health_connect_logo.png')}
+          style={styles.titleIcon}
+          resizeMode="contain"
+          accessibilityIgnoresInvertColors
+        />
+        <Text style={[styles.title, { color: colors.text }]}>Health Connect</Text>
+      </View>
       <Text style={[styles.body, { color: colors.textMuted }]}>
-        Health Connect lets Walk Across America read walking activity from Samsung Health.
-        Your steps are used to calculate walking progress and advance your routes.
+        Health Connect lets Walk the World read walking activity from apps like Samsung Health.
       </Text>
-
-      <Card style={styles.infoCard}>
-        <View style={styles.infoRow}>
-          <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
-          <Text style={[textStyles.caption, styles.infoText]}>
-            Only steps recorded after your account was created count toward progress.
-          </Text>
-        </View>
-        <View style={styles.infoRow}>
-          <Ionicons name="time-outline" size={18} color={colors.primary} />
-          <Text style={[textStyles.caption, styles.infoText]}>
-            Historical access is optional. You can enable it later in Settings if you need
-            to restore missing steps.
-          </Text>
-        </View>
-      </Card>
 
       {availability.status === AVAILABILITY.CHECKING || checkingPermission ? (
         <LoadingState message="Checking Health Connect..." inline />
@@ -182,45 +175,134 @@ export function HealthConnectOnboardingStep() {
         </View>
       ) : null}
 
-      <View style={styles.instructions}>
-        <Text style={[styles.instructionsTitle, { color: colors.text }]}>
-          Samsung Health setup
-        </Text>
-        <Text style={[textStyles.caption, { color: colors.textMuted }]}>
-          If your steps come from Samsung Health or a Galaxy Watch, connect Samsung Health to
-          Health Connect first. Menu names can vary by Samsung Health version.
-        </Text>
+      <Card style={styles.infoCard}>
+        <View style={styles.infoRow}>
+          <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
+          <Text style={[textStyles.caption, styles.infoText]}>
+            Only steps recorded after your account was created count toward progress.
+          </Text>
+        </View>
+      </Card>
 
-        <InstructionStep
-          number="1"
-          title="Open Samsung Health"
-          body="Open Samsung Health on your phone."
-          imageLabel="Samsung Health home screen"
+      <View style={styles.instructions}>
+        <Select
+          label="Setup guide"
+          floatingLabel={false}
+          labelStyle={{ color: colors.text, fontWeight: fontWeights.medium }}
+          options={[
+            { label: 'Samsung Health', value: 'samsung' },
+            { label: 'Google Fit', value: 'google_fit' },
+            { label: 'Other app', value: 'other' },
+          ]}
+          value={tutorialApp}
+          onValueChange={setTutorialApp}
         />
-        <InstructionStep
-          number="2"
-          title="Find Health Connect"
-          body="Open Samsung Health settings and look for Health Connect (sometimes under Connected services or Data permissions)."
-          imageLabel="Samsung Health settings showing Health Connect"
-        />
-        <InstructionStep
-          number="3"
-          title="Connect Health Connect"
-          body="Follow Samsung Health's connection flow and allow Samsung Health to share activity data with Health Connect."
-          imageLabel="Samsung Health Health Connect connection screen"
-        />
-        <InstructionStep
-          number="4"
-          title="Allow Steps access"
-          body="Make sure Samsung Health is allowed to write or share Steps data in Health Connect."
-          imageLabel="Health Connect permissions showing Samsung Health Steps access"
-        />
-        <InstructionStep
-          number="5"
-          title="Return to Walk Across America"
-          body="Come back here and tap Connect Steps. If permission was already granted, this step will show as connected."
-          imageLabel="Walk Across America Health Connect connection screen"
-        />
+
+        {tutorialApp === 'samsung' ? (
+          <>
+            <Text style={[textStyles.caption, { color: colors.textMuted }]}>
+              If your steps come from Samsung Health or a Galaxy Watch, connect Samsung Health to
+              Health Connect first. Menu names can vary by Samsung Health version.
+            </Text>
+
+            <InstructionStep
+              number="1"
+              title="Open Samsung Health"
+              body="Open Samsung Health on your phone."
+              imageLabel="Samsung Health home screen"
+            />
+            <InstructionStep
+              number="2"
+              title="Find Health Connect"
+              body="Open Samsung Health settings and look for Health Connect (sometimes under Connected services or Data permissions)."
+              imageLabel="Samsung Health settings showing Health Connect"
+            />
+            <InstructionStep
+              number="3"
+              title="Connect Health Connect"
+              body="Follow Samsung Health's connection flow and allow Samsung Health to share activity data with Health Connect."
+              imageLabel="Samsung Health Health Connect connection screen"
+            />
+            <InstructionStep
+              number="4"
+              title="Allow Steps access"
+              body="Make sure Samsung Health is allowed to write or share Steps data in Health Connect."
+              imageLabel="Health Connect permissions showing Samsung Health Steps access"
+            />
+            <InstructionStep
+              number="5"
+              title="Return to Walk the World"
+              body="Come back here and tap Connect Steps. If permission was already granted, this step will show as connected."
+              imageLabel="Walk the World Health Connect connection screen"
+            />
+          </>
+        ) : null}
+
+        {tutorialApp === 'google_fit' ? (
+          <>
+            <Text style={[textStyles.caption, { color: colors.textMuted }]}>
+              Connect Google Fit to Health Connect so Walk the World can read your steps.
+            </Text>
+
+            <InstructionStep
+              number="1"
+              title="Open Google Fit"
+              body="Open Google Fit on your phone."
+              imageLabel="Google Fit home screen"
+            />
+            <InstructionStep
+              number="2"
+              title="Open Fit settings"
+              body="Go to Profile/Settings and find the Health Connect option."
+              imageLabel="Google Fit settings showing Health Connect"
+            />
+            <InstructionStep
+              number="3"
+              title="Allow Steps access"
+              body="Turn on Steps sharing with Health Connect and confirm the permissions."
+              imageLabel="Health Connect permissions showing Google Fit Steps access"
+            />
+            <InstructionStep
+              number="4"
+              title="Return to Walk the World"
+              body="Come back here and tap Connect Steps."
+              imageLabel="Walk the World Health Connect connection screen"
+            />
+          </>
+        ) : null}
+
+        {tutorialApp === 'other' ? (
+          <>
+            <Text style={[textStyles.caption, { color: colors.textMuted }]}>
+              Most step-tracking apps can share steps through Health Connect.
+            </Text>
+
+            <InstructionStep
+              number="1"
+              title="Open your health app"
+              body="Open the app that tracks your steps (Fitbit, Zepp, etc.)."
+              imageLabel="Health app home screen"
+            />
+            <InstructionStep
+              number="2"
+              title="Find Health Connect"
+              body="Open the app's settings and look for Health Connect or connected apps."
+              imageLabel="App settings showing Health Connect"
+            />
+            <InstructionStep
+              number="3"
+              title="Allow Steps access"
+              body="Enable sharing Steps data with Health Connect."
+              imageLabel="Health Connect permissions showing Steps access"
+            />
+            <InstructionStep
+              number="4"
+              title="Return to Walk the World"
+              body="Come back here and tap Connect Steps."
+              imageLabel="Walk the World Health Connect connection screen"
+            />
+          </>
+        ) : null}
       </View>
     </View>
   );
@@ -230,6 +312,15 @@ const createStyles = ({ colors }) =>
   StyleSheet.create({
     container: {
       gap: spacing.md,
+    },
+    titleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    titleIcon: {
+      width: 56,
+      height: 56,
     },
     title: {
       fontSize: fontSizes.xxl,

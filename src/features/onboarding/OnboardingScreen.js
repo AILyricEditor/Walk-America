@@ -206,11 +206,11 @@ export function OnboardingScreen() {
   const initialSelected = !pendingSelected && !avatar;
   const photoPanelOpen = photoSelected && photoPreviewOpen;
   const hasAvatarChoice = Boolean(pendingAvatarAsset) || Boolean(avatar);
-  const photoOptionCount =
-    (pendingAvatarAsset ? 1 : 0) + (savedPhotoUrl ? 1 : 0);
+  const hasUploadedPhoto =
+    Boolean(pendingAvatarAsset) || isAvatarUrl(avatar) || isAvatarUrl(savedPhotoUrl);
   const avatarFillers =
     (AVATAR_COLUMNS -
-      ((AVATAR_PRESETS.length + 1 + photoOptionCount) % AVATAR_COLUMNS)) %
+      ((AVATAR_PRESETS.length + 1 + (hasUploadedPhoto ? 1 : 0)) % AVATAR_COLUMNS)) %
     AVATAR_COLUMNS;
 
   const handleAvatarLoaded = () => {
@@ -482,72 +482,12 @@ export function OnboardingScreen() {
                 </Text>
 
                 <View style={styles.profileHeaderRow}>
-                  <View style={styles.profileAvatarColumn}>
-                    {photoPanelOpen ? (
-                      <View
-                        style={[
-                          styles.profileAvatarPreview,
-                          styles.uploadedAvatarSmall,
-                          {
-                            backgroundColor: colors.surfaceInset,
-                            borderColor: colors.primary,
-                          },
-                        ]}
-                      >
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Close photo preview"
-                          disabled={saving || avatarUploading}
-                          hitSlop={8}
-                          onPress={() => setPhotoPreviewOpen(false)}
-                          style={({ pressed }) => [
-                            styles.clearAvatar,
-                            styles.clearAvatarSmall,
-                            {
-                              backgroundColor: colors.surface,
-                              borderColor: colors.border,
-                            },
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          <Ionicons
-                            name="close"
-                            size={14}
-                            color={colors.textMuted}
-                          />
-                        </Pressable>
-
-                        {pendingSelected && pendingAvatarAsset ? (
-                          <Image
-                            source={{ uri: pendingAvatarAsset.uri }}
-                            accessibilityLabel="Selected avatar preview"
-                            style={styles.uploadedAvatarImageSmall}
-                          />
-                        ) : (
-                          <ProfileAvatar
-                            avatar={avatar}
-                            name={displayName}
-                            size={56}
-                          />
-                        )}
-                      </View>
-                    ) : (
-                      <View style={styles.profileAvatarPreview}>
-                        <ProfileAvatar
-                          avatar={avatar}
-                          name={displayName || firstName}
-                          size={56}
-                        />
-                      </View>
-                    )}
-                  </View>
-
                   <View style={styles.profileNameColumn}>
                     <FloatingInput
                       label="Display name"
                       value={displayName}
                       onChangeText={value => {
-                        setDisplayName(value);
+                        setDisplayName(value.slice(0, 20));
                         setNameError(null);
                       }}
                       error={nameError ?? undefined}
@@ -555,35 +495,24 @@ export function OnboardingScreen() {
                       autoCapitalize="words"
                       autoComplete="name"
                       textContentType="name"
+                      maxLength={20}
                       right={
                         <Text
                           style={{
                             fontSize: 12,
                             color:
-                              displayName.length > 24
+                              displayName.length > 20
                                 ? colors.error
                                 : colors.textMuted,
                           }}
                         >
-                          {displayName.length}/24
+                          {displayName.length}/20
                         </Text>
                       }
                     />
                   </View>
                 </View>
 
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  label={
-                    pendingAvatarAsset || isAvatarUrl(avatar)
-                      ? 'Change photo'
-                      : 'Upload photo'
-                  }
-                  icon="image-outline"
-                  disabled={saving || avatarUploading}
-                  onPress={handlePickAvatar}
-                />
 
                 <View style={styles.avatarSection}>
                   <Text style={[styles.optionLabel, { color: colors.textMuted }]}>
@@ -591,191 +520,104 @@ export function OnboardingScreen() {
                   </Text>
 
                   <ScrollView
-                    style={[
-                      styles.avatarScroller,
-                      photoPanelOpen && styles.hidden,
-                    ]}
+                    style={styles.avatarScroller}
                     contentContainerStyle={styles.avatarGrid}
                     nestedScrollEnabled
                     showsVerticalScrollIndicator={false}
                   >
-                    {pendingAvatarAsset ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Use your new photo"
-                        accessibilityState={{
-                          selected: pendingSelected,
-                          disabled: saving || avatarUploading,
-                        }}
-                        disabled={saving || avatarUploading}
-                        onPress={() => {
-                          setPendingSelected(true);
-                          setPhotoPreviewOpen(true);
-                        }}
-                        style={({ pressed }) => [
-                          styles.avatarOption,
-                          {
-                            borderColor: pendingSelected
-                              ? colors.primary
-                              : colors.border,
-                            backgroundColor: colors.surface,
-                          },
-                          (saving || avatarUploading) && styles.disabled,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <View
-                          style={[
-                            styles.avatarCircle,
-                            styles.avatarPhotoCircle,
-                            { backgroundColor: colors.surfaceInset },
-                          ]}
-                        >
-                          <Image
-                            source={{ uri: pendingAvatarAsset.uri }}
-                            style={styles.avatarPhoto}
-                          />
-                        </View>
-                        <Text
-                          style={[
-                            styles.avatarLabel,
-                            {
-                              color: pendingSelected
-                                ? colors.primary
-                                : colors.textMuted,
-                            },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          Upload
-                        </Text>
-                      </Pressable>
-                    ) : null}
-
-                    {savedPhotoUrl ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Use your uploaded photo"
-                        accessibilityState={{
-                          selected:
-                            !pendingSelected && avatar === savedPhotoUrl,
-                          disabled: saving || avatarUploading,
-                        }}
-                        disabled={saving || avatarUploading}
-                        onPress={() => {
-                          setAvatar(savedPhotoUrl);
-                          setPendingSelected(false);
-                          setPhotoPreviewOpen(true);
-                        }}
-                        style={({ pressed }) => [
-                          styles.avatarOption,
-                          {
-                            borderColor:
-                              !pendingSelected && avatar === savedPhotoUrl
-                                ? colors.primary
-                                : colors.border,
-                            backgroundColor: colors.surface,
-                          },
-                          (saving || avatarUploading) && styles.disabled,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <View
-                          style={[
-                            styles.avatarCircle,
-                            styles.avatarPhotoCircle,
-                            { backgroundColor: colors.surfaceInset },
-                          ]}
-                        >
-                          <Image
-                            source={{ uri: savedPhotoUrl }}
-                            style={styles.avatarPhoto}
-                          />
-                        </View>
-                        <Text
-                          style={[
-                            styles.avatarLabel,
-                            {
-                              color:
-                                !pendingSelected && avatar === savedPhotoUrl
-                                  ? colors.primary
-                                  : colors.textMuted,
-                            },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          Upload
-                        </Text>
-                      </Pressable>
-                    ) : null}
-
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Use your initial avatar"
-                      accessibilityState={{
-                        selected: initialSelected,
-                        disabled: saving || avatarUploading,
-                      }}
-                      disabled={saving || avatarUploading}
-                      onPress={() => {
-                        setAvatar(null);
-                        setPendingSelected(false);
-                      }}
-                      style={({ pressed }) => [
-                        styles.avatarOption,
-                        {
-                          borderColor:
-                            initialSelected ? colors.primary : colors.border,
-                          backgroundColor: colors.surface,
-                        },
-                        (saving || avatarUploading) && styles.disabled,
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.avatarCircle,
-                          { backgroundColor: colors.surfaceInset },
-                        ]}
-                      >
-                        {initialLetter ? (
-                          <Text
-                            style={[
-                              styles.avatarInitial,
+                    {(() => {
+                      const photoUri =
+                        pendingAvatarAsset?.uri ||
+                        (isAvatarUrl(avatar) ? avatar : null) ||
+                        (isAvatarUrl(savedPhotoUrl) ? savedPhotoUrl : null);
+                      const hasPhoto = Boolean(photoUri);
+                      return (
+                        <>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={hasPhoto ? 'Change photo' : 'Upload a photo'}
+                            accessibilityState={{ disabled: saving || avatarUploading }}
+                            disabled={saving || avatarUploading}
+                            onPress={handlePickAvatar}
+                            style={({ pressed }) => [
+                              styles.avatarOption,
                               {
-                                color:
-                                  initialSelected
-                                    ? colors.primary
-                                    : colors.textMuted,
+                                borderColor: colors.border,
+                                borderStyle: 'dashed',
+                                backgroundColor: colors.surface,
                               },
+                              (saving || avatarUploading) && styles.disabled,
+                              pressed && styles.pressed,
                             ]}
                           >
-                            {initialLetter}
-                          </Text>
-                        ) : (
-                          <Ionicons
-                            name="person-outline"
-                            size={20}
-                            color={
-                              initialSelected ? colors.primary : colors.textMuted
-                            }
-                          />
-                        )}
-                      </View>
-                      <Text
-                        style={[
-                          styles.avatarLabel,
-                          {
-                            color:
-                              initialSelected ? colors.primary : colors.textMuted,
-                          },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        You
-                      </Text>
-                    </Pressable>
+                            <View
+                              style={[
+                                styles.avatarCircle,
+                                { backgroundColor: colors.surfaceInset },
+                              ]}
+                            >
+                              <Ionicons name="add" size={22} color={colors.textMuted} />
+                            </View>
+                            <Text
+                              style={[styles.avatarLabel, { color: colors.textMuted }]}
+                              numberOfLines={1}
+                            >
+                              {hasPhoto ? 'Change' : 'Upload'}
+                            </Text>
+                          </Pressable>
 
+                          {hasPhoto ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel="Use uploaded photo"
+                              accessibilityState={{
+                                selected: photoSelected,
+                                disabled: saving || avatarUploading,
+                              }}
+                              disabled={saving || avatarUploading}
+                              onPress={() => {
+                                if (pendingAvatarAsset) {
+                                  setPendingSelected(true);
+                                } else if (isAvatarUrl(savedPhotoUrl)) {
+                                  setAvatar(savedPhotoUrl);
+                                  setPendingSelected(false);
+                                } else if (isAvatarUrl(avatar)) {
+                                  setPendingSelected(false);
+                                }
+                              }}
+                              style={({ pressed }) => [
+                                styles.avatarOption,
+                                {
+                                  borderColor: photoSelected ? colors.primary : colors.border,
+                                  backgroundColor: colors.surface,
+                                },
+                                (saving || avatarUploading) && styles.disabled,
+                                pressed && styles.pressed,
+                              ]}
+                            >
+                              <View
+                                style={[
+                                  styles.avatarCircle,
+                                  styles.avatarPhotoCircle,
+                                  { backgroundColor: colors.surfaceInset },
+                                ]}
+                              >
+                                <Image source={{ uri: photoUri }} style={styles.avatarPhoto} />
+                              </View>
+                              <Text
+                                style={[
+                                  styles.avatarLabel,
+                                  { color: photoSelected ? colors.primary : colors.textMuted },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                Photo
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                        </>
+                      );
+                    })()}
                     {AVATAR_PRESETS.map(preset => {
                       const value = avatarPresetValue(preset.id);
                       const selected = !pendingSelected && avatar === value;
@@ -1023,9 +865,9 @@ const createStyles = ({ colors }, responsive) =>
       flexBasis: 0,
     },
     profileHeaderRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
       gap: spacing.md,
+      alignItems: 'center',
+      marginTop: spacing.md,
     },
     profileAvatarColumn: {
       alignItems: 'center',
@@ -1044,7 +886,8 @@ const createStyles = ({ colors }, responsive) =>
       borderWidth: 1,
     },
     profileNameColumn: {
-      flex: 1,
+      alignSelf: 'stretch',
+      width: '100%',
       minWidth: 0,
     },
     avatarSection: {
@@ -1154,6 +997,11 @@ const createStyles = ({ colors }, responsive) =>
       width: 56,
       height: 56,
       borderRadius: 28,
+    },
+    uploadedAvatarImageLarge: {
+      width: 80,
+      height: 80,
+      borderRadius: 40,
     },
     clearAvatar: {
       position: 'absolute',

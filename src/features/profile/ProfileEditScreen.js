@@ -429,7 +429,7 @@ export function ProfileEditScreen() {
           label="Display name"
           value={displayName}
           onChangeText={value => {
-            setDisplayName(value);
+            setDisplayName(value.slice(0, 20));
             setNameError(null);
           }}
           error={nameError ?? undefined}
@@ -437,15 +437,16 @@ export function ProfileEditScreen() {
           autoCapitalize="words"
           autoComplete="name"
           textContentType="name"
+          maxLength={20}
           right={
             <Text
               style={{
                 fontSize: 12,
                 color:
-                  displayName.length > 24 ? colors.error : colors.textMuted,
+                  displayName.length > 20 ? colors.error : colors.textMuted,
               }}
             >
-              {displayName.length}/24
+              {displayName.length}/20
             </Text>
           }
         />
