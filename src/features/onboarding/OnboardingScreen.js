@@ -481,6 +481,21 @@ export function OnboardingScreen() {
                 </Text>
 
                 <View style={styles.profileHeaderRow}>
+                  <View style={styles.profileAvatarColumn}>
+                    {pendingSelected && pendingAvatarAsset ? (
+                      <Image
+                        source={{ uri: pendingAvatarAsset.uri }}
+                        accessibilityLabel="Selected avatar"
+                        style={styles.profileMiniAvatarImage}
+                      />
+                    ) : (
+                      <ProfileAvatar
+                        avatar={avatar}
+                        name={displayName || firstName}
+                        size={53}
+                      />
+                    )}
+                  </View>
                   <View style={styles.profileNameColumn}>
                     <FloatingInput
                       label="Display name"
@@ -495,6 +510,8 @@ export function OnboardingScreen() {
                       autoComplete="name"
                       textContentType="name"
                       maxLength={20}
+                      surface="#111314"
+                      inputStyle={{ fontSize: 14 }}
                       right={
                         <Text
                           style={{
@@ -885,13 +902,15 @@ const createStyles = ({ colors }, responsive) =>
       flexBasis: 0,
     },
     profileHeaderRow: {
-      gap: spacing.md,
+      flexDirection: 'row',
+      gap: 12,
       alignItems: 'center',
       marginTop: spacing.md,
     },
     profileAvatarColumn: {
       alignItems: 'center',
       justifyContent: 'center',
+      marginLeft: -spacing.xs,
     },
     profileAvatarPreview: {
       alignItems: 'center',
@@ -906,8 +925,7 @@ const createStyles = ({ colors }, responsive) =>
       borderWidth: 1,
     },
     profileNameColumn: {
-      alignSelf: 'stretch',
-      width: '100%',
+      flex: 1,
       minWidth: 0,
     },
     avatarSection: {
@@ -1022,6 +1040,11 @@ const createStyles = ({ colors }, responsive) =>
       width: 80,
       height: 80,
       borderRadius: 40,
+    },
+    profileMiniAvatarImage: {
+      width: 53,
+      height: 53,
+      borderRadius: 27,
     },
     clearAvatar: {
       position: 'absolute',

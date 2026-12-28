@@ -260,7 +260,7 @@ export const FloatingInput = forwardRef<ComponentRef<typeof TextInput>, Floating
   const underline = variant === 'underline';
   const leftPad = underline ? (left ? S.icon + 14 : 2) : left ? adorn : S.padX;
   const edge = right ? adorn : underline ? 0 : S.padX - 4;
-  const rightPad = (right ? adorn : underline ? 2 : S.padX) + (clearable ? slot : 0) + (ok ? slot : 0);
+  const rightPad = (right ? adorn + 6 : underline ? 2 : S.padX) + (clearable ? slot : 0) + (ok ? slot : 0);
   // Filled / underline push the text down so the floated label has room above it.
   const contentTop = !floatingLabel ? 0 : filled ? HEIGHT / 3.2 : underline ? HEIGHT / 4.5 : 0;
   const restCenter = (HEIGHT + contentTop) / 2;

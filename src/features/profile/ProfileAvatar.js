@@ -118,10 +118,10 @@ export function ProfileAvatar({
 
   // Scale the badge with the avatar, but keep it legible on small avatars and
   // from dominating large ones.
-  const badgeHeight = Math.max(16, Math.min(30, Math.round(size * 0.32)));
-  const badgeIconSize = Math.max(9, Math.round(badgeHeight * 0.55));
-  const badgeFontSize = Math.max(8, Math.round(badgeHeight * 0.44));
-  const badgePadding = Math.max(4, Math.round(badgeHeight * 0.28));
+  const badgeHeight = Math.max(12, Math.min(30, Math.round(size * 0.32)));
+  const badgeIconSize = Math.max(7, Math.round(badgeHeight * 0.55));
+  const badgeFontSize = Math.max(7, Math.round(badgeHeight * 0.44));
+  const badgePadding = Math.max(3, Math.round(badgeHeight * 0.28));
   const badgeGap = Math.max(1, Math.round(badgeHeight * 0.12));
   const badgeBorderWidth = Math.max(1, Math.round(badgeHeight * 0.08));
 
