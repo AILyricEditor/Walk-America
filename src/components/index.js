@@ -1,4 +1,5 @@
 export { Badge } from './Badge';
+export { LevelBadge, getLevelTier, LEVEL_TIERS } from './LevelBadge';
 export { AnimatedNumber } from './AnimatedNumber';
 export { AppBottomSheet } from './AppBottomSheet';
 export { AppDialog } from './AppDialog';

@@ -9,6 +9,8 @@ import {
   Badge,
   Button,
   Card,
+  getLevelTier,
+  LevelBadge,
   ProgressBar,
   Screen,
   SectionHeading,
@@ -71,34 +73,38 @@ export function PlayerLevelScreen() {
     user?.email ||
     'Walker';
 
-  // The full ladder: Level 1 up to 10 levels above the current level.
+  // The full ladder: Level 1 through Level 60.
   // Reached levels are green, upcoming ones grey; EXP figures come from
   // the centralized progression settings via expRequiredForLevel.
   const levelRows = useMemo(() => {
     if (!progression) {
       return [];
     }
-    const lastLevel = progression.currentLevel + 10;
+    const lastLevel = 60;
 
     return Array.from({ length: lastLevel }, (_, index) => {
       const level = index + 1;
-      const cumulativeExp = expRequiredForLevel(level, progression.settings);
-      const previousCumulativeExp = expRequiredForLevel(
-        level - 1,
-        progression.settings,
-      );
       return {
         level,
         isCurrent: level === progression.currentLevel,
         isReached: level <= progression.currentLevel,
-        expToReach: cumulativeExp - previousCumulativeExp,
-        totalExp: cumulativeExp,
+        totalExp: expRequiredForLevel(level, progression.settings),
       };
     });
   }, [progression]);
 
   const progressPercent = progression
-    ? Math.min(100, Math.max(0, Math.round(progression.progressPercent)))
+    ? Math.min(
+        100,
+        Math.max(
+          0,
+          Math.round(
+            (progression.totalExp /
+              Math.max(1, progression.expRequiredForNextLevel)) *
+              100,
+          ),
+        ),
+      )
     : 0;
   const nextLevel = progression
     ? Math.max(progression.nextLevel, progression.currentLevel + 1)
@@ -174,15 +180,14 @@ export function PlayerLevelScreen() {
                 Level {progression.currentLevel}
               </Text>
               <Text style={textStyles.caption}>
-                {progression.expIntoCurrentLevel} /{' '}
-                {progression.expForCurrentLevel} EXP
+                {formatNumber(progression.totalExp)} /{' '}
+                {formatNumber(progression.expRequiredForNextLevel)} EXP
               </Text>
               <Text style={textStyles.caption}>Level {nextLevel}</Text>
             </View>
             <Text style={textStyles.caption}>
               {formatNumber(progression.expRemaining)} EXP remaining to reach
-              Level {nextLevel} ({formatNumber(progression.expRequiredForNextLevel)}{' '}
-              total EXP)
+              Level {nextLevel}
             </Text>
           </View>
         </Card>
@@ -246,7 +251,7 @@ export function PlayerLevelScreen() {
                     <Text style={textStyles.caption}>
                       {row.level === 1
                         ? 'Starting level'
-                        : `${formatNumber(row.expToReach)} EXP · ${formatNumber(row.totalExp)} total`}
+                        : `${formatNumber(row.totalExp)} EXP total`}
                     </Text>
                   </View>
 
@@ -284,6 +289,8 @@ function HistoryNode({ row }) {
   const styles = useResponsiveThemedStyles(createStyles);
   const reduceMotion = useReduceMotion();
   const pulse = useRef(new Animated.Value(0)).current;
+  const tier = getLevelTier(row.level);
+  const pulseColor = tier?.color ?? colors.primaryHighlight;
 
   useEffect(() => {
     if (!row.isCurrent || reduceMotion) {
@@ -325,30 +332,11 @@ function HistoryNode({ row }) {
           ]}
         />
       ) : null}
-      <View
-        style={[
-          styles.historyNode,
-          {
-            backgroundColor: row.isReached
-              ? colors.primary
-              : colors.surfaceInset,
-            borderColor: row.isCurrent
-              ? colors.primaryHighlight
-              : 'transparent',
-          },
-        ]}
-      >
-        <Text
-          style={[
-            styles.historyNodeText,
-            row.isReached
-              ? { color: colors.onPrimary }
-              : { color: colors.textMuted },
-          ]}
-        >
-          {row.level}
-        </Text>
-      </View>
+      <LevelBadge
+        level={row.level}
+        size={34}
+        style={row.isReached ? undefined : styles.historyNodeLocked}
+      />
     </View>
   );
 }
@@ -469,18 +457,8 @@ const createStyles = ({ colors }, responsive) =>
       borderRadius: 17,
       borderWidth: 2,
     },
-    historyNode: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      borderWidth: 2,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    historyNodeText: {
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.bold,
-      includeFontPadding: false,
+    historyNodeLocked: {
+      opacity: 0.45,
     },
     historyLine: {
       flex: 1,

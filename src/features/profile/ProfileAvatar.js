@@ -1,5 +1,6 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, View } from 'react-native';
 
+import { LevelBadge } from '../../components/LevelBadge';
 import { ProfileAvatar as KitProfileAvatar } from '../../components/ui/drawer';
 import { KitProvider } from '../../lib/kit';
 import { useAuth } from '../../providers/AuthProvider';
@@ -42,10 +43,10 @@ function edgeColor(theme) {
  * a thin grey edge. `style`, `onLoad` and `onError` apply to uploaded
  * pictures.
  *
- * The player's current level (Phase 2) is shown in the compact green badge
- * at the bottom of the avatar — the position previously used by the admin
- * badge, which is temporarily hidden visually (admin role logic and
- * authorization are unchanged; the `admin` prop is still accepted).
+ * The player's current level is shown in the circular tiered LevelBadge
+ * at the avatar's bottom-right corner. The former admin badge remains
+ * temporarily hidden visually (admin role logic and authorization are
+ * unchanged; the `admin` prop is still accepted).
  *
  * Avatars default to the current user, whose level comes from the shared
  * progression query (React Query dedupes it across every avatar). Pass
@@ -127,78 +128,26 @@ export function ProfileAvatar({
     return content;
   }
 
-  // Same placement and scaling as the former admin badge: centered on the
-  // bottom edge, overlapping the avatar. It is absolutely positioned inside
-  // a fixed size×size wrapper, so appearing once progression loads never
-  // shifts layout. Scale with the avatar, but keep the number legible on
-  // small avatars and from dominating large ones.
-  const badgeHeight = Math.max(14, Math.min(30, Math.round(size * 0.32)));
-  const badgeFontSize = Math.max(8, Math.round(badgeHeight * 0.5));
-  const badgePadding = Math.max(4, Math.round(badgeHeight * 0.3));
-  const badgeBorderWidth = Math.max(1, Math.round(badgeHeight * 0.08));
+  // Compact circular level badge anchored to the avatar's bottom-right
+  // corner, overlapping the edge. It scales with the avatar (capped so it
+  // never dominates large avatars or hides the picture on small ones) and
+  // is absolutely positioned inside a fixed size×size wrapper, so appearing
+  // once progression loads never shifts layout.
+  const badgeSize = Math.max(18, Math.min(40, Math.round(size * 0.45)));
+  const badgeOffset = -Math.round(badgeSize * 0.08);
 
   return (
     <View style={{ width: size, height: size }}>
       {content}
-      <View
-        pointerEvents="none"
-        style={[
-          styles.levelBadgeWrap,
-          { bottom: -Math.round(badgeHeight * 0.35) },
-        ]}
-      >
-        <View
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel={`Level ${Number(currentLevel)}`}
-          style={[
-            styles.levelBadge,
-            {
-              height: badgeHeight,
-              minWidth: badgeHeight,
-              borderRadius: badgeHeight / 2,
-              paddingHorizontal: badgePadding,
-              borderWidth: badgeBorderWidth,
-              borderColor: theme.colors.background,
-              backgroundColor: theme.colors.primary,
-            },
-          ]}
-        >
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.levelBadgeLabel,
-              {
-                fontSize: badgeFontSize,
-                lineHeight: badgeFontSize + 2,
-                color: theme.colors.onPrimary,
-              },
-            ]}
-          >
-            Lv. {Number(currentLevel)}
-          </Text>
-        </View>
-      </View>
+      <LevelBadge
+        level={Number(currentLevel)}
+        size={badgeSize}
+        style={{
+          position: 'absolute',
+          right: badgeOffset,
+          bottom: badgeOffset,
+        }}
+      />
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  levelBadgeWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-  },
-  levelBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  levelBadgeLabel: {
-    fontWeight: '700',
-    letterSpacing: 0.1,
-    includeFontPadding: false,
-    textAlign: 'center',
-  },
-});

@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { LevelBadge } from '../LevelBadge';
 import { cnProps, alpha, motion, useKit, usePanResponder } from '@/lib/kit';
 
 export type DrawerSide = 'left' | 'right';
@@ -781,31 +782,10 @@ export function ProfileAvatar({ name, src, size, status, glyph, admin = false, l
       ) : null}
       {level != null && Number.isFinite(level) && level >= 1 ? <View pointerEvents="none" style={{
       position: 'absolute',
-      left: 0,
-      right: 0,
-      bottom: -Math.round(adminHeight * 0.35),
-      alignItems: 'center'
+      right: -Math.max(18, Math.min(40, Math.round(size * 0.45))) * 0.08,
+      bottom: -Math.max(18, Math.min(40, Math.round(size * 0.45))) * 0.08,
     }}>
-          <View accessible accessibilityRole="image" accessibilityLabel={`Level ${level}`} style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: adminHeight,
-        minWidth: adminHeight,
-        borderRadius: radius.capsule(adminHeight),
-        paddingHorizontal: adminPadding,
-        backgroundColor: colors.primary,
-        borderWidth: adminBorder,
-        borderColor: ring
-      }}>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[{
-          color: colors.primaryForeground,
-          fontSize: adminFont,
-          fontWeight: '700',
-          letterSpacing: 0.1,
-          textAlign: 'center'
-        }, ff]}>Lv. {level}</Text>
-          </View>
+          <LevelBadge level={level} size={Math.max(18, Math.min(40, Math.round(size * 0.45)))} />
         </View> : admin ? <View pointerEvents="none" style={{
       position: 'absolute',
       left: 0,
