@@ -93,6 +93,22 @@ export function PlayerLevelScreen() {
     });
   }, [progression]);
 
+  // Level rows grouped by visual tier (5 levels each, 1–60 = all 12 tiers)
+  // so each tier section can carry its vertical tier-name label.
+  const tierGroups = useMemo(() => {
+    const groups = [];
+    levelRows.forEach((row) => {
+      const tier = getLevelTier(row.level);
+      const last = groups[groups.length - 1];
+      if (last && last.tier.index === tier?.index) {
+        last.rows.push(row);
+      } else if (tier) {
+        groups.push({ tier, rows: [row] });
+      }
+    });
+    return groups;
+  }, [levelRows]);
+
   const progressPercent = progression
     ? Math.min(
         100,
@@ -215,8 +231,30 @@ export function PlayerLevelScreen() {
         <View style={styles.section}>
           <SectionHeading title="Level progress" />
           <Card style={styles.historyCard}>
-            {levelRows.map((row, index) => {
-              const isLast = index === levelRows.length - 1;
+            {tierGroups.map((group) => (
+              <View key={group.tier.name} style={styles.tierGroup}>
+                {/* Vertical tier label: rotated 270°, centered between the
+                    first and last steps of this tier, in the tier color.
+                    The wrapper gives the rotated text a fixed layout box
+                    wider than the label column (overflow stays visible),
+                    so long names like Ascendant/Amethyst never clip. */}
+                <View style={styles.tierLabelCol}>
+                  <View style={styles.tierLabelRotate}>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.tierLabel,
+                        { color: group.tier.color },
+                      ]}
+                    >
+                      {group.tier.name}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.tierSteps}>
+                {group.rows.map((row) => {
+              const isLast = row.level === levelRows.length;
+              const nextRow = levelRows[row.level];
               return (
                 <View key={row.level} style={styles.historyRow}>
                   {/* Vertical steps rail, styled like the onboarding
@@ -230,7 +268,7 @@ export function PlayerLevelScreen() {
                           styles.historyLine,
                           {
                             backgroundColor:
-                              levelRows[index + 1].isReached
+                              nextRow?.isReached
                                 ? colors.primary
                                 : colors.border,
                           },
@@ -265,6 +303,9 @@ export function PlayerLevelScreen() {
                 </View>
               );
             })}
+                </View>
+              </View>
+            ))}
           </Card>
         </View>
       </>
@@ -325,7 +366,8 @@ function HistoryNode({ row }) {
           style={[
             styles.historyNodeHalo,
             {
-              borderColor: colors.primaryHighlight,
+              backgroundColor: pulseColor,
+              borderColor: pulseColor,
               opacity: reduceMotion ? 0.35 : haloOpacity,
               transform: [{ scale: reduceMotion ? 1.18 : haloScale }],
             },
@@ -433,6 +475,31 @@ const createStyles = ({ colors }, responsive) =>
     },
     historyCard: {
       paddingVertical: spacing.md,
+    },
+    tierGroup: {
+      flexDirection: 'row',
+      alignItems: 'stretch',
+    },
+    tierSteps: {
+      flex: 1,
+    },
+    tierLabelCol: {
+      width: 30,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tierLabelRotate: {
+      width: 120,
+      height: 24,
+      alignItems: 'center',
+      justifyContent: 'center',
+      transform: [{ rotate: '270deg' }],
+    },
+    tierLabel: {
+      fontSize: fontSizes.sm,
+      fontWeight: fontWeights.bold,
+      letterSpacing: 0.5,
+      includeFontPadding: false,
     },
     historyRow: {
       flexDirection: 'row',

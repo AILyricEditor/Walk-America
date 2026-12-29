@@ -191,13 +191,14 @@ export function useJourneyProgress(
   const lastSyncedRef = useRef({});
   const wasCanReadRef = useRef(false);
   const todayKey = toLocalDateString();
+  const journeyIdsKey = journeys.map((journey) => journey?.id ?? '').join('|');
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadCached() {
       if (!userId || journeys.length === 0) {
-        if (!cancelled) setCachedProgress({});
+        if (!cancelled) setCachedProgress((prev) => (Object.keys(prev).length === 0 ? prev : {}));
         return;
       }
 
@@ -213,7 +214,20 @@ export function useJourneyProgress(
         entries.forEach(([id, value]) => {
           if (value) next[id] = value;
         });
-        setCachedProgress(next);
+        // Bail out when nothing actually changed: returning `prev` keeps
+        // React from re-rendering (a fresh {} here previously fed back
+        // into callers that rebuild `journeys`, looping the effect).
+        setCachedProgress((prev) => {
+          const prevKeys = Object.keys(prev);
+          const nextKeys = Object.keys(next);
+          if (prevKeys.length !== nextKeys.length) {
+            return next;
+          }
+          const unchanged = nextKeys.every(
+            (key) => JSON.stringify(prev[key]) === JSON.stringify(next[key]),
+          );
+          return unchanged ? prev : next;
+        });
       }
     }
 
@@ -221,7 +235,7 @@ export function useJourneyProgress(
     return () => {
       cancelled = true;
     };
-  }, [userId, journeys]);
+  }, [userId, journeyIdsKey]);
 
   const checkConnection = useCallback(async () => {
     try {

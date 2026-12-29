@@ -1,27 +1,49 @@
-import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
-import { useTheme } from '../providers/ThemeProvider';
+// Single sprite-sheet asset: 1536×1024, 4 columns × 3 rows
+// (Copper…Ascendant, left-to-right, top-to-bottom). The badges are NOT
+// perfectly aligned to the nominal 384×341.33 tiles (e.g. Diamond's star
+// tips cross into the next tile and vertical extents vary per row), so
+// each badge is cropped by its measured artwork bounding box instead of
+// a fixed grid cell — that keeps the whole badge visible with no
+// neighbouring frames bleeding in. The sheet has a transparent
+// background (alpha ≈0 outside the artwork, ≈250+ inside).
+const BADGE_SPRITE = require('../../assets/badges.png');
+const SPRITE_WIDTH = 1536;
+const SPRITE_HEIGHT = 1024;
+const CROP_PADDING = 6; // px of transparent margin around each badge
 
 /**
  * The 12 visual level tiers. Purely cosmetic: tiers are derived from the
  * player's current level (5 levels per tier) and never affect EXP or how
- * players level up.
+ * players level up. `color` is the tier's representative color (also used
+ * for the level-page tier label/pulse); the badge artwork itself comes
+ * from the sprite sheet.
  */
+// `face` = the inner frame that holds the number (the solid center disc/
+// polygon inside the rim), measured from the artwork: `scale` is its size
+// as a fraction of the badge's largest crop dimension, `dy` its vertical
+// center offset as a fraction of display size (shield faces sit slightly
+// high). Spiky high tiers have small faces relative to their spikes.
 export const LEVEL_TIERS = [
-  { name: 'Copper', color: '#A96742' },
-  { name: 'Bronze', color: '#95602F' },
-  { name: 'Silver', color: '#82909D' },
-  { name: 'Gold', color: '#B68A27' },
-  { name: 'Emerald', color: '#287D57' },
-  { name: 'Sapphire', color: '#2866AE' },
-  { name: 'Amethyst', color: '#7946A9' },
-  { name: 'Ruby', color: '#AC304B' },
-  { name: 'Diamond', color: '#579DAF' },
-  { name: 'Obsidian', color: '#41404D' },
-  { name: 'Celestial', color: '#6651B5' },
-  { name: 'Ascendant', color: '#A77A32' },
+  { name: 'Copper', color: '#A96742', crop: { x: 81, y: 25, w: 283, h: 272 }, face: { scale: 0.78, dy: 0 } },
+  { name: 'Bronze', color: '#95602F', crop: { x: 441, y: 25, w: 279, h: 271 }, face: { scale: 0.72, dy: 0 } },
+  { name: 'Silver', color: '#82909D', crop: { x: 826, y: 9, w: 267, h: 302 }, face: { scale: 0.61, dy: 0 } },
+  { name: 'Gold', color: '#B68A27', crop: { x: 1194, y: 8, w: 268, h: 306 }, face: { scale: 0.6, dy: 0 } },
+  { name: 'Emerald', color: '#287D57', crop: { x: 85, y: 344, w: 275, h: 272 }, face: { scale: 0.71, dy: 0 } },
+  { name: 'Sapphire', color: '#2866AE', crop: { x: 452, y: 334, w: 258, h: 295 }, face: { scale: 0.58, dy: -0.03 } },
+  { name: 'Amethyst', color: '#7946A9', crop: { x: 808, y: 333, w: 305, h: 296 }, face: { scale: 0.61, dy: 0 } },
+  { name: 'Ruby', color: '#AC304B', crop: { x: 1205, y: 335, w: 249, h: 297 }, face: { scale: 0.56, dy: -0.03 } },
+  { name: 'Diamond', color: '#579DAF', crop: { x: 57, y: 651, w: 330, h: 338 }, face: { scale: 0.47, dy: 0 } },
+  { name: 'Obsidian', color: '#41404D', crop: { x: 425, y: 649, w: 322, h: 340 }, face: { scale: 0.53, dy: 0 } },
+  { name: 'Celestial', color: '#6651B5', crop: { x: 791, y: 647, w: 342, h: 343 }, face: { scale: 0.51, dy: 0 } },
+  { name: 'Ascendant', color: '#A77A32', crop: { x: 1166, y: 643, w: 324, h: 349 }, face: { scale: 0.53, dy: 0 } },
 ];
+
+// Every tier's inner frame is normalized to this fraction of the nominal
+// badge size, so the level number fits the frame (not the spikes) and
+// stays the same size across tiers.
+const TARGET_FACE_SCALE = 0.62;
 
 /** Visual tier for a player level: levels 1–5 Copper, 6–10 Bronze, …, 56+ Ascendant. */
 export function getLevelTier(level) {
@@ -36,100 +58,15 @@ export function getLevelTier(level) {
   return { ...LEVEL_TIERS[index], index };
 }
 
-/** Lightens (positive percent) or darkens (negative) a #RRGGBB color. */
-function shadeColor(hex, percent) {
-  const value = parseInt(hex.slice(1), 16);
-  const amount = Math.round((percent / 100) * 255);
-  const clamp = (channel) => Math.max(0, Math.min(255, channel + amount));
-  const r = clamp((value >> 16) & 0xff);
-  const g = clamp((value >> 8) & 0xff);
-  const b = clamp(value & 0xff);
-  return `rgb(${r}, ${g}, ${b})`;
-}
-
 /**
- * Decorative accents per tier, positioned around the badge's edge. They
- * only render on larger badges so small avatars stay readable.
- */
-function tierAccents(tierIndex) {
-  if (tierIndex <= 2) {
-    // Copper/Bronze stay clean; Silver gets one engraved dot.
-    return tierIndex === 2 ? [{ icon: 'ellipse', side: 'top' }] : [];
-  }
-  if (tierIndex === 3) {
-    return [{ icon: 'star', side: 'top' }];
-  }
-  if (tierIndex === 4) {
-    return [
-      { icon: 'star', side: 'top' },
-      { icon: 'ellipse', side: 'left' },
-      { icon: 'ellipse', side: 'right' },
-    ];
-  }
-  if (tierIndex === 5) {
-    return [
-      { icon: 'star', side: 'top' },
-      { icon: 'diamond', side: 'left' },
-      { icon: 'diamond', side: 'right' },
-    ];
-  }
-  if (tierIndex <= 7) {
-    return [
-      { icon: 'star', side: 'top' },
-      { icon: 'diamond', side: 'left' },
-      { icon: 'diamond', side: 'right' },
-    ];
-  }
-  if (tierIndex === 8) {
-    return [
-      { icon: 'diamond', side: 'top' },
-      { icon: 'diamond', side: 'left' },
-      { icon: 'diamond', side: 'right' },
-    ];
-  }
-  if (tierIndex === 9) {
-    return [
-      { icon: 'ellipse', side: 'top' },
-      { icon: 'ellipse', side: 'left' },
-      { icon: 'ellipse', side: 'right' },
-    ];
-  }
-  if (tierIndex === 10) {
-    return [
-      { icon: 'star', side: 'top' },
-      { icon: 'sparkles', side: 'left' },
-      { icon: 'sparkles', side: 'right' },
-    ];
-  }
-  // Ascendant: a small crown-like arc of stars across the top.
-  return [
-    { icon: 'star', side: 'topLeft' },
-    { icon: 'star', side: 'top' },
-    { icon: 'star', side: 'topRight' },
-    { icon: 'diamond', side: 'left' },
-    { icon: 'diamond', side: 'right' },
-  ];
-}
-
-const ACCENT_POSITIONS = {
-  top: { top: 0, left: 0, right: 0 },
-  topLeft: { top: 1, left: '18%' },
-  topRight: { top: 1, right: '18%' },
-  left: { left: 0, top: '42%' },
-  right: { right: 0, top: '42%' },
-};
-
-/**
- * Circular level badge built purely from native elements (no image
- * assets): a tier-colored center with a bold white level number, wrapped
- * in metallic-looking concentric rings that–as tiers rise–gain extra
- * layers, thicker metal, and small star/diamond accents. Every tier keeps
- * the same compact circular footprint for a given `size`.
- *
- * Renders nothing for missing/invalid levels.
+ * Circular-footprint level badge rendered from the sprite sheet: the
+ * tier's artwork is cropped to its bounding box, scaled to fit the
+ * badge's display size (preserving proportions, centered), and the
+ * player's actual level number is overlaid in bold white at the center.
+ * The outer windowing clips at the badge bounds, so adjacent sprite
+ * frames can never bleed in. Renders nothing for missing/invalid levels.
  */
 export function LevelBadge({ level, size = 32, style = undefined }) {
-  const { theme } = useTheme();
   const tier = getLevelTier(level);
 
   if (!tier) {
@@ -137,48 +74,36 @@ export function LevelBadge({ level, size = 32, style = undefined }) {
   }
 
   const numericLevel = Math.floor(Number(level));
-  const isBright = tier.index === 8; // Diamond: brighter highlights.
-  const isDark = tier.index === 9; // Obsidian: dark layered metal.
-  const metal = shadeColor(
-    tier.color,
-    isBright ? 38 : isDark ? -14 : tier.index >= 7 ? 26 : 20,
+  const label = String(numericLevel);
+  const crop = tier.crop;
+
+  // Scale the artwork per tier so the INNER FRAME (not the outer spikes)
+  // normalizes to TARGET_FACE_SCALE of the nominal size: spiky tiers are
+  // scaled up, full-face tiers slightly down. The crop window grows with
+  // the artwork (centered on the nominal badge box, which is what layout
+  // and avatar positioning use), so spikes are never clipped, while the
+  // window still clips anything outside this badge's crop.
+  const cropW = crop.w + CROP_PADDING * 2;
+  const cropH = crop.h + CROP_PADDING * 2;
+  // Cap the upscale so spikes don't overflow into surrounding content.
+  const artScale = Math.min(
+    1.2,
+    Math.max(0.78, TARGET_FACE_SCALE / tier.face.scale),
   );
-  const engraved = shadeColor(tier.color, isDark ? 16 : -22);
+  const windowSize = size * artScale;
+  const scale = windowSize / Math.max(cropW, cropH);
+  const imageWidth = SPRITE_WIDTH * scale;
+  const imageHeight = SPRITE_HEIGHT * scale;
+  const imageLeft = (windowSize - cropW * scale) / 2 - (crop.x - CROP_PADDING) * scale;
+  const imageTop = (windowSize - cropH * scale) / 2 - (crop.y - CROP_PADDING) * scale;
 
-  // Ring structure grows with the tier: Copper = one clean ring, Bronze
-  // thicker, Silver+ adds an inner ring; the top tiers add a third.
-  const edge = Math.max(1.5, size * 0.055);
-  const ring = Math.max(1.2, size * (0.075 + (tier.index >= 1 ? 0.018 : 0)));
-  const innerRing = tier.index >= 2 ? Math.max(1, size * 0.045) : 0;
-  const outerRing = tier.index >= 10 ? Math.max(1, size * 0.04) : 0;
-
-  const showAccents = size >= 26;
-  const accentSize = Math.max(6, size * 0.2);
-  const fontSize = Math.max(8, Math.min(16, size * 0.4));
-
-  const center = (
-    <View
-      style={[
-        styles.center,
-        {
-          backgroundColor: tier.color,
-          borderColor: engraved,
-          borderWidth: innerRing > 0 ? innerRing : 0,
-          padding: innerRing > 0 ? innerRing : 0,
-        },
-      ]}
-    >
-      <View style={styles.centerFace}>
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.6}
-          style={[styles.levelText, { fontSize, lineHeight: fontSize + 2 }]}
-        >
-          {numericLevel}
-        </Text>
-      </View>
-    </View>
+  // Number sized to the normalized inner frame, shrunk slightly for
+  // 3+ digit levels.
+  const digitScale = label.length <= 2 ? 1 : label.length === 3 ? 0.82 : 0.68;
+  const actualFaceSize = size * tier.face.scale * artScale;
+  const fontSize = Math.max(
+    6.5,
+    Math.min(16, actualFaceSize * 0.52 * digitScale),
   );
 
   return (
@@ -186,85 +111,60 @@ export function LevelBadge({ level, size = 32, style = undefined }) {
       accessible
       accessibilityRole="image"
       accessibilityLabel={`Level ${numericLevel}, ${tier.name}`}
-      style={[
-        styles.badge,
-        {
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          // Contrasting outer edge so the badge reads over any avatar.
-          borderColor: theme.colors.background,
-          backgroundColor: metal,
-        },
-        style,
-      ]}
+      style={[styles.badge, { width: size, height: size }, style]}
     >
       <View
         style={[
-          styles.ring,
+          styles.cropWindow,
           {
-            borderRadius: size / 2,
-            padding: ring + outerRing,
-            backgroundColor: metal,
+            width: windowSize,
+            height: windowSize,
+            left: (size - windowSize) / 2,
+            top: (size - windowSize) / 2,
           },
         ]}
       >
-        {outerRing > 0 ? (
-          <View
-            style={[
-              styles.ring,
-              {
-                borderRadius: size / 2,
-                padding: ring,
-                backgroundColor: shadeColor(tier.color, 30),
-              },
-            ]}
-          >
-            {center}
-          </View>
-        ) : (
-          center
-        )}
+        <Image
+          source={BADGE_SPRITE}
+          resizeMode="stretch"
+          style={{
+            position: 'absolute',
+            width: imageWidth,
+            height: imageHeight,
+            left: imageLeft,
+            top: imageTop,
+          }}
+        />
       </View>
-
-      {showAccents
-        ? tierAccents(tier.index).map((accent, index) => (
-            <View
-              key={`${accent.icon}-${accent.side}`}
-              pointerEvents="none"
-              style={[styles.accent, ACCENT_POSITIONS[accent.side]]}
-            >
-              <Ionicons
-                name={accent.icon}
-                size={accentSize}
-                color={index === 0 ? '#FFFFFF' : metal}
-              />
-            </View>
-          ))
-        : null}
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.6}
+        style={[
+          styles.levelText,
+          {
+            fontSize,
+            lineHeight: fontSize + 2,
+            transform: [{ translateY: tier.face.dy * size }],
+          },
+        ]}
+      >
+        {label}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   badge: {
-    borderWidth: 2,
-    alignItems: 'stretch',
-    justifyContent: 'center',
-  },
-  ring: {
-    flex: 1,
-  },
-  center: {
-    flex: 1,
-    borderRadius: 999,
-    overflow: 'hidden',
-  },
-  centerFace: {
-    flex: 1,
-    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  cropWindow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    overflow: 'hidden',
   },
   levelText: {
     fontWeight: '800',
@@ -272,10 +172,5 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     includeFontPadding: false,
     textAlignVertical: 'center',
-  },
-  accent: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });
