@@ -1,13 +1,11 @@
 import { Image, StyleSheet, Text, View } from 'react-native';
 
-// Single sprite-sheet asset: 1536×1024, 4 columns × 3 rows
-// (Copper…Ascendant, left-to-right, top-to-bottom). The badges are NOT
-// perfectly aligned to the nominal 384×341.33 tiles (e.g. Diamond's star
-// tips cross into the next tile and vertical extents vary per row), so
-// each badge is cropped by its measured artwork bounding box instead of
-// a fixed grid cell — that keeps the whole badge visible with no
-// neighbouring frames bleeding in. The sheet has a transparent
-// background (alpha ≈0 outside the artwork, ≈250+ inside).
+// Single sprite-sheet asset: 1536×1024, 4 columns × 3 rows (Copper…
+// Ascendant, left-to-right, top-to-bottom). Badges are cropped by their
+// measured artwork bounding boxes, and each tier records the measured
+// center and size of its inner face (the room left for the number inside
+// the rim), so the level number is visually centered in that face and
+// scaled to fit it comfortably at any display size.
 const BADGE_SPRITE = require('../../assets/badges.png');
 const SPRITE_WIDTH = 1536;
 const SPRITE_HEIGHT = 1024;
@@ -17,33 +15,26 @@ const CROP_PADDING = 6; // px of transparent margin around each badge
  * The 12 visual level tiers. Purely cosmetic: tiers are derived from the
  * player's current level (5 levels per tier) and never affect EXP or how
  * players level up. `color` is the tier's representative color (also used
- * for the level-page tier label/pulse); the badge artwork itself comes
- * from the sprite sheet.
+ * for the level-page tier label/pulse); badge artwork comes from the
+ * sprite sheet. `crop` is the badge artwork's bounding box in the sheet;
+ * `face` is the inner number area's center and size in sheet pixels
+ * (visually calibrated), and `fontScale` multiplies the face's smaller
+ * dimension to size the level number inside it.
  */
-// `face` = the inner frame that holds the number (the solid center disc/
-// polygon inside the rim), measured from the artwork: `scale` is its size
-// as a fraction of the badge's largest crop dimension, `dy` its vertical
-// center offset as a fraction of display size (shield faces sit slightly
-// high). Spiky high tiers have small faces relative to their spikes.
 export const LEVEL_TIERS = [
-  { name: 'Copper', color: '#A96742', crop: { x: 81, y: 25, w: 283, h: 272 }, face: { scale: 0.78, dy: 0 } },
-  { name: 'Bronze', color: '#95602F', crop: { x: 441, y: 25, w: 279, h: 271 }, face: { scale: 0.72, dy: 0 } },
-  { name: 'Silver', color: '#82909D', crop: { x: 826, y: 9, w: 267, h: 302 }, face: { scale: 0.61, dy: 0 } },
-  { name: 'Gold', color: '#B68A27', crop: { x: 1194, y: 8, w: 268, h: 306 }, face: { scale: 0.6, dy: 0 } },
-  { name: 'Emerald', color: '#287D57', crop: { x: 85, y: 344, w: 275, h: 272 }, face: { scale: 0.71, dy: 0 } },
-  { name: 'Sapphire', color: '#2866AE', crop: { x: 452, y: 334, w: 258, h: 295 }, face: { scale: 0.58, dy: -0.03 } },
-  { name: 'Amethyst', color: '#7946A9', crop: { x: 808, y: 333, w: 305, h: 296 }, face: { scale: 0.61, dy: 0 } },
-  { name: 'Ruby', color: '#AC304B', crop: { x: 1205, y: 335, w: 249, h: 297 }, face: { scale: 0.56, dy: -0.03 } },
-  { name: 'Diamond', color: '#579DAF', crop: { x: 57, y: 651, w: 330, h: 338 }, face: { scale: 0.47, dy: 0 } },
-  { name: 'Obsidian', color: '#41404D', crop: { x: 425, y: 649, w: 322, h: 340 }, face: { scale: 0.53, dy: 0 } },
-  { name: 'Celestial', color: '#6651B5', crop: { x: 791, y: 647, w: 342, h: 343 }, face: { scale: 0.51, dy: 0 } },
-  { name: 'Ascendant', color: '#A77A32', crop: { x: 1166, y: 643, w: 324, h: 349 }, face: { scale: 0.53, dy: 0 } },
+  { name: 'Copper', color: '#A96742', crop: { x: 65, y: 17, w: 299, h: 285 }, face: { cx: 213.5, cy: 150.5, w: 221, h: 211 }, fontScale: 0.55 },
+  { name: 'Bronze', color: '#95602F', crop: { x: 433, y: 18, w: 292, h: 281 }, face: { cx: 579, cy: 147.5, w: 210, h: 185 }, fontScale: 0.6 },
+  { name: 'Silver', color: '#82909D', crop: { x: 818, y: 4, w: 281, h: 311 }, face: { cx: 959.5, cy: 146.5, w: 185, h: 199 }, fontScale: 0.6 },
+  { name: 'Gold', color: '#B68A27', crop: { x: 1197, y: 4, w: 283, h: 313 }, face: { cx: 1339, cy: 148, w: 194, h: 200 }, fontScale: 0.6 },
+  { name: 'Emerald', color: '#287D57', crop: { x: 62, y: 333, w: 303, h: 300 }, face: { cx: 212, cy: 474.5, w: 182, h: 171 }, fontScale: 0.65 },
+  { name: 'Sapphire', color: '#2866AE', crop: { x: 441, y: 321, w: 278, h: 318 }, face: { cx: 581, cy: 464.5, w: 200, h: 169 }, fontScale: 0.6 },
+  { name: 'Amethyst', color: '#7946A9', crop: { x: 803, y: 330, w: 315, h: 307 }, face: { cx: 958, cy: 479.5, w: 168, h: 165 }, fontScale: 0.5 },
+  { name: 'Ruby', color: '#AC304B', crop: { x: 1187, y: 322, w: 301, h: 315 }, face: { cx: 1335.5, cy: 467.5, w: 193, h: 151 }, fontScale: 0.65 },
+  { name: 'Diamond', color: '#579DAF', crop: { x: 32, y: 643, w: 363, h: 363 }, face: { cx: 217.5, cy: 821, w: 145, h: 145 }, fontScale: 0.58 },
+  { name: 'Obsidian', color: '#41404D', crop: { x: 414, y: 648, w: 335, h: 353 }, face: { cx: 580.5, cy: 821, w: 139, h: 139 }, fontScale: 0.56 },
+  { name: 'Celestial', color: '#6651B5', crop: { x: 777, y: 643, w: 363, h: 362 }, face: { cx: 961.5, cy: 822.5, w: 139, h: 139 }, fontScale: 0.6 },
+  { name: 'Ascendant', color: '#A77A32', crop: { x: 1152, y: 641, w: 378, h: 371 }, face: { cx: 1342.5, cy: 821.5, w: 139, h: 139 }, fontScale: 0.6 },
 ];
-
-// Every tier's inner frame is normalized to this fraction of the nominal
-// badge size, so the level number fits the frame (not the spikes) and
-// stays the same size across tiers.
-const TARGET_FACE_SCALE = 0.62;
 
 /** Visual tier for a player level: levels 1–5 Copper, 6–10 Bronze, …, 56+ Ascendant. */
 export function getLevelTier(level) {
@@ -59,12 +50,13 @@ export function getLevelTier(level) {
 }
 
 /**
- * Circular-footprint level badge rendered from the sprite sheet: the
- * tier's artwork is cropped to its bounding box, scaled to fit the
- * badge's display size (preserving proportions, centered), and the
- * player's actual level number is overlaid in bold white at the center.
- * The outer windowing clips at the badge bounds, so adjacent sprite
- * frames can never bleed in. Renders nothing for missing/invalid levels.
+ * Level badge rendered from the sprite sheet: the tier's artwork is
+ * cropped to its bounding box and scaled to fit the display size
+ * (preserving proportions, centered), and the player's actual level
+ * number is overlaid bold white, centered on the badge's inner face and
+ * sized from that face so it always fits comfortably inside it. The
+ * crop window clips at the badge bounds, so neighboring sprite frames
+ * never bleed in. Renders nothing for missing/invalid levels.
  */
 export function LevelBadge({ level, size = 32, style = undefined }) {
   const tier = getLevelTier(level);
@@ -75,36 +67,36 @@ export function LevelBadge({ level, size = 32, style = undefined }) {
 
   const numericLevel = Math.floor(Number(level));
   const label = String(numericLevel);
-  const crop = tier.crop;
+  const { crop, face } = tier;
 
-  // Scale the artwork per tier so the INNER FRAME (not the outer spikes)
-  // normalizes to TARGET_FACE_SCALE of the nominal size: spiky tiers are
-  // scaled up, full-face tiers slightly down. The crop window grows with
-  // the artwork (centered on the nominal badge box, which is what layout
-  // and avatar positioning use), so spikes are never clipped, while the
-  // window still clips anything outside this badge's crop.
+  // Scale the whole sheet so this badge's crop (plus padding) fits the
+  // display size, then offset the sheet so the crop lands centered.
   const cropW = crop.w + CROP_PADDING * 2;
   const cropH = crop.h + CROP_PADDING * 2;
-  // Cap the upscale so spikes don't overflow into surrounding content.
-  const artScale = Math.min(
-    1.2,
-    Math.max(0.78, TARGET_FACE_SCALE / tier.face.scale),
-  );
-  const windowSize = size * artScale;
-  const scale = windowSize / Math.max(cropW, cropH);
+  const scale = size / Math.max(cropW, cropH);
   const imageWidth = SPRITE_WIDTH * scale;
   const imageHeight = SPRITE_HEIGHT * scale;
-  const imageLeft = (windowSize - cropW * scale) / 2 - (crop.x - CROP_PADDING) * scale;
-  const imageTop = (windowSize - cropH * scale) / 2 - (crop.y - CROP_PADDING) * scale;
+  const imageLeft = (size - cropW * scale) / 2 - (crop.x - CROP_PADDING) * scale;
+  const imageTop = (size - cropH * scale) / 2 - (crop.y - CROP_PADDING) * scale;
 
-  // Number sized to the normalized inner frame, shrunk slightly for
-  // 3+ digit levels.
-  const digitScale = label.length <= 2 ? 1 : label.length === 3 ? 0.82 : 0.68;
-  const actualFaceSize = size * tier.face.scale * artScale;
+  // Inner-face center in display coordinates.
+  const faceCenterX =
+    (size - cropW * scale) / 2 + (face.cx - (crop.x - CROP_PADDING)) * scale;
+  const faceCenterY =
+    (size - cropH * scale) / 2 + (face.cy - (crop.y - CROP_PADDING)) * scale;
+
+  // Number sized to the inner face: roughly half the face's smaller
+  // dimension, so 1–2 digit numbers sit comfortably inside every face
+  // (wide shield faces, small spiky-tier center circles alike); shrink
+  // slightly for 3+ digits.
+  const faceMinSize = Math.min(face.w, face.h) * scale;
+  const digitScale =
+    label.length <= 1 ? 1.12 : label.length === 2 ? 1 : label.length === 3 ? 0.78 : 0.64;
   const fontSize = Math.max(
-    6.5,
-    Math.min(16, actualFaceSize * 0.52 * digitScale),
+    5,
+    Math.min(18, faceMinSize * (tier.fontScale ?? 0.5) * digitScale),
   );
+  const lineHeight = fontSize + 2;
 
   return (
     <View
@@ -113,17 +105,7 @@ export function LevelBadge({ level, size = 32, style = undefined }) {
       accessibilityLabel={`Level ${numericLevel}, ${tier.name}`}
       style={[styles.badge, { width: size, height: size }, style]}
     >
-      <View
-        style={[
-          styles.cropWindow,
-          {
-            width: windowSize,
-            height: windowSize,
-            left: (size - windowSize) / 2,
-            top: (size - windowSize) / 2,
-          },
-        ]}
-      >
+      <View style={[styles.cropWindow, { width: size, height: size }]}>
         <Image
           source={BADGE_SPRITE}
           resizeMode="stretch"
@@ -139,13 +121,15 @@ export function LevelBadge({ level, size = 32, style = undefined }) {
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
-        minimumFontScale={0.6}
+        minimumFontScale={0.5}
         style={[
           styles.levelText,
           {
             fontSize,
-            lineHeight: fontSize + 2,
-            transform: [{ translateY: tier.face.dy * size }],
+            lineHeight,
+            width: size,
+            left: faceCenterX - size / 2,
+            top: faceCenterY - lineHeight / 2,
           },
         ]}
       >
@@ -167,6 +151,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   levelText: {
+    position: 'absolute',
     fontWeight: '800',
     color: '#FFFFFF',
     textAlign: 'center',
