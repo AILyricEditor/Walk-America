@@ -104,12 +104,12 @@ export default function TabsLayout() {
           borderTopColor: colors.border,
           borderTopWidth: StyleSheet.hairlineWidth,
           height: barHeight + insets.bottom,
-          paddingTop: 6,
-          paddingBottom: insets.bottom > 0 ? insets.bottom : 8,
+          paddingTop: 0,
+          paddingBottom: insets.bottom,
           ...(showTabBar ? {} : { display: 'none' }),
         },
         tabBarIconStyle: {
-          marginTop: 2,
+          marginTop: 0,
         },
       }}
     >

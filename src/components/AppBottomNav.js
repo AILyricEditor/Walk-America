@@ -65,7 +65,7 @@ export function AppBottomNav() {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
           height: barHeight + insets.bottom,
-          paddingBottom: insets.bottom > 0 ? insets.bottom : 8,
+          paddingBottom: insets.bottom,
         },
       ]}
     >
@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'stretch',
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 6,
+    paddingTop: 0,
   },
   item: {
     flex: 1,
@@ -113,9 +113,8 @@ const styles = StyleSheet.create({
   iconSlot: {
     width: 31,
     height: 28,
-    // Matches the tabs bar's tabBarIconStyle offset so icons sit at the
-    // same height when a secondary screen swaps one bar for the other.
-    marginTop: 2,
+    // Matches the tabs bar's centered alignment.
+    marginTop: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
