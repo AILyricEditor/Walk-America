@@ -5,25 +5,17 @@ import { AppState } from 'react-native';
 import { useAuth } from '../../providers/AuthProvider';
 import { useHealthSettings } from '../../providers/HealthSettingsProvider';
 import {
-  getPermissionStatus,
-  isAvailable,
-  requestStepsPermission,
-} from '../health/health';
+  SYNC_ERROR,
+  checkHealthConnection,
+  friendlySyncMessage,
+  getRateLimitDelayMs,
+  guardedRead,
+  requestHealthStepsPermission,
+  useHealthSync,
+} from '../health/healthSync';
 import { readEligibleDailyStepHistory } from '../health/eligibleSteps';
 import { shiftDateString } from '../health/validation';
 import { HISTORY_DAYS } from './stepHistory';
-
-const AVAILABILITY = {
-  CHECKING: 'checking',
-  READY: 'ready',
-  UNAVAILABLE: 'unavailable',
-};
-
-const PERMISSION = {
-  CHECKING: 'checking',
-  GRANTED: 'granted',
-  DENIED: 'denied',
-};
 
 export const HISTORY_STATUS = {
   CHECKING: 'checking',
@@ -64,43 +56,10 @@ export function useStepHistory(
   const createdAt = profile?.created_at ?? null;
   const { simulateStepsEnabled } = useHealthSettings();
   const queryClient = useQueryClient();
-  const [availability, setAvailability] = useState({
-    status: AVAILABILITY.CHECKING,
-    message: null,
-  });
-  const [permission, setPermission] = useState(PERMISSION.CHECKING);
+  const sync = useHealthSync({ enabled });
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState(null);
   const wasCanReadRef = useRef(false);
-
-  const checkConnection = useCallback(async () => {
-    try {
-      const result = await isAvailable();
-
-      if (!result.available) {
-        setAvailability({ status: AVAILABILITY.UNAVAILABLE, message: result.message });
-        return;
-      }
-
-      setAvailability({ status: AVAILABILITY.READY, message: null });
-
-      const status = await getPermissionStatus();
-      setPermission(status.granted ? PERMISSION.GRANTED : PERMISSION.DENIED);
-    } catch (error) {
-      setAvailability({
-        status: AVAILABILITY.UNAVAILABLE,
-        message: error.message ?? 'Unable to check Health Connect.',
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!enabled) {
-      return undefined;
-    }
-
-    checkConnection();
-  }, [checkConnection, enabled]);
 
   const requestPermission = useCallback(async () => {
     if (connecting) {
@@ -111,16 +70,15 @@ export function useStepHistory(
     setConnectError(null);
 
     try {
-      const result = await requestStepsPermission();
-      setPermission(result.granted ? PERMISSION.GRANTED : PERMISSION.DENIED);
+      const result = await requestHealthStepsPermission();
 
       if (!result.granted) {
         setConnectError(
           'Health Connect permission was not granted. Steps cannot be read without it.',
         );
       }
-    } catch (error) {
-      setConnectError(error.message ?? 'Unable to request Health Connect permission.');
+    } catch {
+      setConnectError('Unable to request Health Connect permission right now. Please try again.');
     } finally {
       setConnecting(false);
     }
@@ -133,8 +91,7 @@ export function useStepHistory(
   const canRead =
     enabled &&
     (simulateSteps ||
-      (availability.status === AVAILABILITY.READY &&
-        permission === PERMISSION.GRANTED));
+      (sync.availability === 'ready' && sync.permission !== 'denied'));
 
   useEffect(() => {
     const wasCanRead = wasCanReadRef.current;
@@ -144,15 +101,26 @@ export function useStepHistory(
     }
   }, [canRead, queryClient]);
 
+  const historyQueryKey = stepHistoryQueryKey(
+    today,
+    simulateSteps ? 'simulated' : 'health-connect',
+  );
   const historyQuery = useQuery({
-    queryKey: stepHistoryQueryKey(
-      today,
-      simulateSteps ? 'simulated' : 'health-connect',
-    ),
-    queryFn: () => readStepHistory(today, { simulate: simulateSteps, createdAt }),
+    queryKey: historyQueryKey,
+    queryFn: () =>
+      simulateSteps
+        ? readStepHistory(today, { simulate: true, createdAt })
+        : guardedRead(historyQueryKey.join('|'), () =>
+            readStepHistory(today, { simulate: false, createdAt }),
+          ),
     enabled: canRead && Boolean(today),
     retry: false,
-    refetchInterval: canRead && refreshIntervalMs ? refreshIntervalMs : false,
+    refetchInterval:
+      canRead && refreshIntervalMs
+        ? sync.errorKind === SYNC_ERROR.RATE_LIMITED && getRateLimitDelayMs() > 0
+          ? getRateLimitDelayMs()
+          : refreshIntervalMs
+        : false,
   });
 
   const { refetch } = historyQuery;
@@ -162,9 +130,9 @@ export function useStepHistory(
       return;
     }
 
-    checkConnection();
+    checkHealthConnection({ force: true });
     queryClient.invalidateQueries({ queryKey: ['health', 'step-history'] });
-  }, [enabled, checkConnection, queryClient]);
+  }, [enabled, queryClient]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -181,21 +149,23 @@ export function useStepHistory(
 
   if (!enabled) {
     status = HISTORY_STATUS.READY;
-  } else if (availability.status === AVAILABILITY.UNAVAILABLE && !simulateSteps) {
+  } else if (sync.availability === 'unavailable' && !simulateSteps) {
     status = HISTORY_STATUS.UNAVAILABLE;
-    message = availability.message;
-  } else if (
-    availability.status === AVAILABILITY.CHECKING ||
-    (!simulateSteps && permission === PERMISSION.CHECKING)
-  ) {
+    message = friendlySyncMessage(SYNC_ERROR.UNAVAILABLE);
+  } else if (sync.availability === 'checking' && !simulateSteps) {
     status = HISTORY_STATUS.CHECKING;
-  } else if (!simulateSteps && permission === PERMISSION.DENIED) {
+  } else if (!simulateSteps && sync.permission === 'denied') {
     status = HISTORY_STATUS.PERMISSION_REQUIRED;
   } else if (historyQuery.isPending) {
     status = HISTORY_STATUS.LOADING;
   } else if (historyQuery.isError) {
-    status = HISTORY_STATUS.ERROR;
-    message = historyQuery.error?.message ?? 'Could not read steps from Health Connect.';
+    status =
+      historyQuery.error?.kind === SYNC_ERROR.PERMISSION
+        ? HISTORY_STATUS.PERMISSION_REQUIRED
+        : historyQuery.error?.kind === SYNC_ERROR.UNAVAILABLE
+          ? HISTORY_STATUS.UNAVAILABLE
+          : HISTORY_STATUS.ERROR;
+    message = friendlySyncMessage(historyQuery.error?.kind ?? SYNC_ERROR.ERROR);
   }
 
   return {
@@ -208,5 +178,8 @@ export function useStepHistory(
     connectError,
     requestPermission,
     refresh,
+    syncErrorKind: simulateSteps
+      ? null
+      : (historyQuery.error?.kind ?? sync.errorKind ?? null),
   };
 }

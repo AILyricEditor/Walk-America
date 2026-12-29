@@ -1,6 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button, Card, EmptyState, LoadingState } from '../../components';
+import { Alert } from '../../components/ui/alert';
+import { alertPropsForSyncError } from '../../lib/feedback';
 import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
 import { spacing } from '../../theme';
 import { WALKING_STATUS } from '../health/useWalkingStats';
@@ -100,20 +102,11 @@ export function CurrentRoutesSection({
       ) : null}
 
       {progress.status === WALKING_STATUS.UNAVAILABLE ? (
-        <Card style={styles.stateCard}>
-          <Text style={textStyles.subheading}>Health Connect unavailable</Text>
-          <Text style={textStyles.bodyMuted}>
-            {progress.message ??
-              'Health Connect is not available on this device, so route progress cannot be read.'}
-          </Text>
-          <Button
-            variant="secondary"
-            label="Try again"
-            icon="refresh"
-            onPress={() => progress.refresh()}
-            style={styles.stateAction}
-          />
-        </Card>
+        <Alert
+          {...alertPropsForSyncError('unavailable', { onRetry: () => progress.refresh() })}
+          visible={progress.status === WALKING_STATUS.UNAVAILABLE}
+          style={styles.stateCard}
+        />
       ) : null}
 
       {progress.status === WALKING_STATUS.CHECKING ? (

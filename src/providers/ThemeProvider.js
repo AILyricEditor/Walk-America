@@ -10,7 +10,33 @@ import {
 
 import { KitProvider } from '../lib/kit';
 import { useResponsive } from '../responsive';
-import { createTheme } from '../theme';
+import { createTheme, darkColors, lightColors } from '../theme';
+
+/** Maps the app palette (src/theme) onto ExpoKit tokens so Toast/Alert match app surfaces & semantics. */
+function kitColors(p) {
+  return {
+    background: p.background,
+    foreground: p.text,
+    card: p.surface,
+    cardForeground: p.text,
+    popover: p.surfaceElevated,
+    muted: p.surfaceInset,
+    mutedForeground: p.textMuted,
+    border: p.border,
+    input: p.border,
+    primary: p.primary,
+    primaryForeground: p.onPrimary,
+    secondary: p.surfaceInset,
+    secondaryForeground: p.text,
+    accent: p.primary,
+    accentForeground: p.onPrimary,
+    success: p.success,
+    warning: p.warning,
+    danger: p.error,
+    dangerForeground: p.textInverse,
+    ring: p.primary,
+  };
+}
 
 const STORAGE_KEY = 'walk-america:theme-mode';
 
@@ -70,14 +96,8 @@ export function ThemeProvider({ children }) {
         scheme={mode}
         accent={theme.colors.primary}
         colors={{
-          light: {
-            primary: theme.colors.primary,
-            primaryForeground: theme.colors.onPrimary,
-          },
-          dark: {
-            primary: theme.colors.primary,
-            primaryForeground: theme.colors.onPrimary,
-          },
+          light: kitColors(lightColors),
+          dark: kitColors(darkColors),
         }}
       >
         {children}

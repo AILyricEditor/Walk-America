@@ -16,6 +16,8 @@ import {
 } from '../../components';
 import { HISTORY_STATUS, useStepHistory } from '../../features/analytics/useStepHistory';
 import { toast } from '../../components/ui/toast';
+import { Alert } from '../../components/ui/alert';
+import { alertPropsForSyncError } from '../../lib/feedback';
 import { WALKING_STATUS, useWalkingStats } from '../../features/health/useWalkingStats';
 
 import {
@@ -167,7 +169,10 @@ export default function HomeScreen() {
         ) : null}
 
         {stats.status === WALKING_STATUS.UNAVAILABLE ? (
-          <Text style={textStyles.bodyMuted}>{stats.message}</Text>
+          <Alert
+            {...alertPropsForSyncError('unavailable')}
+            visible={stats.status === WALKING_STATUS.UNAVAILABLE}
+          />
         ) : null}
 
         {stats.status === WALKING_STATUS.PERMISSION_REQUIRED ? (
@@ -188,16 +193,11 @@ export default function HomeScreen() {
         ) : null}
 
         {stats.status === WALKING_STATUS.ERROR ? (
-          <>
-            <Text style={textStyles.bodyMuted}>{stats.message}</Text>
-            <Button
-              variant="secondary"
-              label="Try again"
-              icon="refresh"
-              onPress={refresh}
-              style={styles.heroAction}
-            />
-          </>
+          <Alert
+            {...alertPropsForSyncError(stats.syncErrorKind, { onRetry: refresh })}
+            visible={stats.status === WALKING_STATUS.ERROR}
+            style={styles.heroAction}
+          />
         ) : null}
 
         {isReady ? (

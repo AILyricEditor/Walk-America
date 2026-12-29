@@ -7,10 +7,14 @@ import { useAuth } from '../../providers/AuthProvider';
 import { useHealthSettings } from '../../providers/HealthSettingsProvider';
 import { readActivityBetween } from '../health/activitySource';
 import {
-  getPermissionStatus,
-  isAvailable,
-  requestStepsPermission,
-} from '../health/health';
+  SYNC_ERROR,
+  checkHealthConnection,
+  friendlySyncMessage,
+  getRateLimitDelayMs,
+  guardedRead,
+  requestHealthStepsPermission,
+  useHealthSync,
+} from '../health/healthSync';
 import { normalizeCreatedAt } from '../health/stepEligibility';
 import { readCachedJourneyProgress, writeCachedJourneyProgress } from '../health/progressCache';
 import { syncActiveRouteProgress } from './activeRoutesApi';
@@ -25,18 +29,6 @@ import {
   journeyProgressQueryKey,
   journeyStepRange,
 } from './journeyProgress';
-
-const AVAILABILITY = {
-  CHECKING: 'checking',
-  READY: 'ready',
-  UNAVAILABLE: 'unavailable',
-};
-
-const PERMISSION = {
-  CHECKING: 'checking',
-  GRANTED: 'granted',
-  DENIED: 'denied',
-};
 
 const REFRESH_INTERVAL_MS = 60 * 1000;
 const PROGRESS_STALE_TIME_MS = 30 * 1000;
@@ -180,11 +172,7 @@ export function useJourneyProgress(
   const strideLengthMeters = profile?.stride_length_meters ?? undefined;
   const queryClient = useQueryClient();
   const { simulateStepsEnabled } = useHealthSettings();
-  const [availability, setAvailability] = useState({
-    status: AVAILABILITY.CHECKING,
-    message: null,
-  });
-  const [permission, setPermission] = useState(PERMISSION.CHECKING);
+  const sync = useHealthSync({ enabled });
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState(null);
   const [cachedProgress, setCachedProgress] = useState({});
@@ -237,38 +225,6 @@ export function useJourneyProgress(
     };
   }, [userId, journeyIdsKey]);
 
-  const checkConnection = useCallback(async () => {
-    try {
-      const result = await isAvailable();
-
-      if (!result.available) {
-        setAvailability({
-          status: AVAILABILITY.UNAVAILABLE,
-          message: result.message,
-        });
-        return;
-      }
-
-      setAvailability({ status: AVAILABILITY.READY, message: null });
-
-      const status = await getPermissionStatus();
-      setPermission(status.granted ? PERMISSION.GRANTED : PERMISSION.DENIED);
-    } catch (error) {
-      setAvailability({
-        status: AVAILABILITY.UNAVAILABLE,
-        message: error.message ?? 'Unable to check Health Connect.',
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!enabled) {
-      return undefined;
-    }
-
-    checkConnection();
-    return undefined;
-  }, [checkConnection, enabled]);
 
   const requestPermission = useCallback(async () => {
     if (connecting) {
@@ -279,16 +235,15 @@ export function useJourneyProgress(
     setConnectError(null);
 
     try {
-      const result = await requestStepsPermission();
-      setPermission(result.granted ? PERMISSION.GRANTED : PERMISSION.DENIED);
+      const result = await requestHealthStepsPermission();
 
       if (!result.granted) {
         setConnectError(
           'Health Connect permission was not granted. Steps cannot be read without it.',
         );
       }
-    } catch (error) {
-      setConnectError(error.message ?? 'Unable to request Health Connect permission.');
+    } catch {
+      setConnectError('Unable to request Health Connect permission right now. Please try again.');
     } finally {
       setConnecting(false);
     }
@@ -300,8 +255,7 @@ export function useJourneyProgress(
   const canRead =
     enabled &&
     (simulateSteps ||
-      (availability.status === AVAILABILITY.READY &&
-        permission === PERMISSION.GRANTED));
+      (sync.availability === 'ready' && sync.permission !== 'denied'));
   const source = simulateSteps ? 'simulated' : 'health-connect';
   // Simulation always reads today separately: the journey total now covers
   // the whole simulated week, while the "today" overlay must stay one day.
@@ -326,15 +280,20 @@ export function useJourneyProgress(
         strideLengthMeters,
       ),
       queryFn: () =>
-        readJourneyRange(journey, {
-          simulate: simulateSteps,
-          createdAt,
-          strideLengthMeters,
-        }),
+        simulateSteps
+          ? readJourneyRange(journey, { simulate: true, createdAt, strideLengthMeters })
+          : guardedRead(
+              [...journeyProgressQueryKey(journey.id, journey.startedAt, source, strideLengthMeters)].join('|'),
+              () => readJourneyRange(journey, { simulate: false, createdAt, strideLengthMeters }),
+            ),
       enabled: canRead,
       retry: 1,
       staleTime: PROGRESS_STALE_TIME_MS,
-      refetchInterval: canRead ? REFRESH_INTERVAL_MS : false,
+      refetchInterval: canRead
+        ? sync.errorKind === SYNC_ERROR.RATE_LIMITED && getRateLimitDelayMs() > 0
+          ? getRateLimitDelayMs()
+          : REFRESH_INTERVAL_MS
+        : false,
     })),
   });
 
@@ -343,12 +302,20 @@ export function useJourneyProgress(
   const todayQuery = useQuery({
     queryKey: [...JOURNEY_PROGRESS_QUERY_ROOT, 'today', todayKey, source, strideLengthMeters],
     queryFn: () =>
-      readTodayRange({ simulate: simulateSteps, createdAt, strideLengthMeters }),
+      simulateSteps
+        ? readTodayRange({ simulate: true, createdAt, strideLengthMeters })
+        : guardedRead('journey-today|' + todayKey + '|' + source + '|' + strideLengthMeters, () =>
+            readTodayRange({ simulate: false, createdAt, strideLengthMeters }),
+          ),
     enabled: canRead && todayFetchesJourneys,
     retry: 1,
     staleTime: PROGRESS_STALE_TIME_MS,
     refetchInterval:
-      canRead && todayFetchesJourneys ? REFRESH_INTERVAL_MS : false,
+      canRead && todayFetchesJourneys
+        ? sync.errorKind === SYNC_ERROR.RATE_LIMITED && getRateLimitDelayMs() > 0
+          ? getRateLimitDelayMs()
+          : REFRESH_INTERVAL_MS
+        : false,
   });
 
   const refresh = useCallback(() => {
@@ -356,11 +323,11 @@ export function useJourneyProgress(
       return;
     }
 
-    checkConnection();
+    checkHealthConnection({ force: true });
     // Refetch active journey-progress queries. If permissions just changed,
     // the canRead transition effect above will also invalidate once enabled.
     queryClient.invalidateQueries({ queryKey: JOURNEY_PROGRESS_QUERY_ROOT });
-  }, [enabled, checkConnection, queryClient]);
+  }, [enabled, queryClient]);
 
   useEffect(() => {
     if (!enabled) {
@@ -384,9 +351,7 @@ export function useJourneyProgress(
     }, [enabled, refreshOnFocus, refresh]),
   );
 
-  const isCheckingAccess =
-    availability.status === AVAILABILITY.CHECKING ||
-    permission === PERMISSION.CHECKING;
+  const isCheckingAccess = sync.availability === 'checking';
 
   const progressById = useMemo(() => {
     const progress = {};
@@ -455,8 +420,7 @@ export function useJourneyProgress(
         }
         progress[journey.id] = {
           state: JOURNEY_PROGRESS_STATE.ERROR,
-          message:
-            query.error?.message ?? 'Could not read steps from Health Connect.',
+          message: friendlySyncMessage(query.error?.kind ?? SYNC_ERROR.ERROR),
         };
         return;
       }
@@ -518,15 +482,12 @@ export function useJourneyProgress(
 
   if (!enabled) {
     status = WALKING_STATUS.READY;
-  } else if (!simulateSteps && availability.status === AVAILABILITY.UNAVAILABLE) {
+  } else if (!simulateSteps && sync.availability === 'unavailable') {
     status = WALKING_STATUS.UNAVAILABLE;
-    message = availability.message;
-  } else if (
-    availability.status === AVAILABILITY.CHECKING ||
-    (!simulateSteps && permission === PERMISSION.CHECKING)
-  ) {
+    message = friendlySyncMessage(SYNC_ERROR.UNAVAILABLE);
+  } else if (sync.availability === 'checking' && !simulateSteps) {
     status = WALKING_STATUS.CHECKING;
-  } else if (!simulateSteps && permission === PERMISSION.DENIED) {
+  } else if (!simulateSteps && sync.permission === 'denied') {
     status = WALKING_STATUS.PERMISSION_REQUIRED;
   } else if (
     journeys.length > 0 &&
@@ -647,5 +608,6 @@ export function useJourneyProgress(
     connectError,
     requestPermission,
     refresh,
+    syncErrorKind: simulateSteps ? null : (sync.errorKind ?? null),
   };
 }

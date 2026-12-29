@@ -55,6 +55,10 @@
     "select": {
       "version": "0.8.1",
       "kitVersion": 6
+    },
+    "alert": {
+      "version": "0.8.2",
+      "kitVersion": 6
     }
   },
   "files": {
@@ -69,6 +73,7 @@
     "src/components/ui/toast.tsx": "77aebe9edf618e3712003d131be227d200ae179e7dade93a5b0e20658e4f1300",
     "src/components/ui/tabs.tsx": "0dd8cd6a5bd22c93031c31e0b3be6728c08af3b8c495d2e16d1ca9e5a9f3531f",
     "src/components/ui/dialog.tsx": "733ec4e4238c5f414da44d5d3ba66e769b95fa4f815f8bcdbe5f076af242dbaf",
-    "src/components/ui/select.tsx": "d85652aeb5f5edb7b8424a55315a65f7867c09e9f3d283aee0e33d4af7851417"
+    "src/components/ui/select.tsx": "d85652aeb5f5edb7b8424a55315a65f7867c09e9f3d283aee0e33d4af7851417",
+    "src/components/ui/alert.jsx": "6976e268b32f2e1457e8be1a952b8b5ad850ad0a3d2451c4642d2f2cbd665e92"
   }
 }

@@ -16,6 +16,8 @@ import {
   SectionHeading,
 } from '../../components';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
+import { Alert } from '../../components/ui/alert';
+import { alertPropsForSyncError } from '../../lib/feedback';
 import { useTheme, useResponsiveThemedStyles } from '../../providers/ThemeProvider';
 import { useResponsive } from '../../responsive';
 import { fontSizes, fontWeights, radii, spacing } from '../../theme';
@@ -340,10 +342,9 @@ export function AnalyticsScreen() {
       ) : null}
 
       {history.status === HISTORY_STATUS.UNAVAILABLE ? (
-        <EmptyState
-          icon="cloud-offline-outline"
-          title="Step history unavailable"
-          message={history.message}
+        <Alert
+          {...alertPropsForSyncError('unavailable')}
+          visible={history.status === HISTORY_STATUS.UNAVAILABLE}
           style={styles.topGap}
         />
       ) : null}
