@@ -46,6 +46,8 @@ export interface DialogAction {
   disabled?: boolean | undefined;
   /** Has to be held down until it fills. For things that can't be undone. */
   hold?: boolean | undefined;
+  /** Starts a new row of buttons below the previous ones. Buttons in a row share the width. */
+  newRow?: boolean | undefined;
 }
 
 /** A single-line text field inside the dialog (a prompt). */
@@ -347,6 +349,20 @@ export function Dialog({
     (actionsLayout === 'auto' && (list.length > 2 || list.some((a) => a.label.length > (ios ? 13 : 15))));
   const order = list.map((a, i) => ({ a, i }));
   if (stacked) order.sort((x, y) => Number(x.a.role === 'cancel') - Number(y.a.role === 'cancel'));
+  const rows: { a: DialogAction; i: number }[][] = [];
+  list.forEach((a, i) => {
+    if (i === 0 || a.newRow) rows.push([]);
+    rows[rows.length - 1].push({ a, i });
+  });
+  const grouped = rows.length > 1;
+  const pillColors = (a: DialogAction) =>
+    a.role === 'destructive'
+      ? { bg: colors.danger, fg: colors.dangerForeground }
+      : a.role === 'primary'
+        ? { bg: primary, fg: readableOn(primary) }
+        : a.role === 'cancel'
+          ? { bg: alpha(colors.foreground, dark ? 0.1 : 0.06), fg: colors.foreground }
+          : { bg: alpha(accent ?? colors.accent, dark ? 0.2 : 0.12), fg: accent ?? colors.accent };
 
   const centred = ios || showHalo;
   const edge = alpha(colors.foreground, dark ? 0.1 : 0.06);
@@ -450,31 +466,41 @@ export function Dialog({
         );
       })}
     </View>
+  ) : grouped ? (
+    <View style={styles.actions}>
+      {rows.map(row => (
+        <View key={row.map(({ i }) => i).join('-')} style={styles.actionsRow}>
+          {row.map(({ a, i }) => (
+            <PillButton
+              key={a.label}
+              label={a.label}
+              {...pillColors(a)}
+              corner={radius.capsule(48)}
+              hold={a.hold && haptics ? 'tick' : a.hold}
+              loading={spinning === i}
+              disabled={a.disabled || (spinning !== null && spinning !== i)}
+              onPress={() => run(a, i)}
+              style={styles.flex}
+            />
+          ))}
+        </View>
+      ))}
+    </View>
   ) : (
     <View style={[styles.actions, !stacked && styles.row]}>
-      {order.map(({ a, i }) => {
-        const colorsFor =
-          a.role === 'destructive'
-            ? { bg: colors.danger, fg: colors.dangerForeground }
-            : a.role === 'primary'
-              ? { bg: primary, fg: readableOn(primary) }
-              : a.role === 'cancel'
-                ? { bg: alpha(colors.foreground, dark ? 0.1 : 0.06), fg: colors.foreground }
-                : { bg: alpha(accent ?? colors.accent, dark ? 0.2 : 0.12), fg: accent ?? colors.accent };
-        return (
-          <PillButton
-            key={a.label}
-            label={a.label}
-            {...colorsFor}
-            corner={radius.capsule(48)}
-            hold={a.hold && haptics ? 'tick' : a.hold}
-            loading={spinning === i}
-            disabled={a.disabled || (spinning !== null && spinning !== i)}
-            onPress={() => run(a, i)}
-            style={stacked ? null : styles.flex}
-          />
-        );
-      })}
+      {order.map(({ a, i }) => (
+        <PillButton
+          key={a.label}
+          label={a.label}
+          {...pillColors(a)}
+          corner={radius.capsule(48)}
+          hold={a.hold && haptics ? 'tick' : a.hold}
+          loading={spinning === i}
+          disabled={a.disabled || (spinning !== null && spinning !== i)}
+          onPress={() => run(a, i)}
+          style={stacked ? null : styles.flex}
+        />
+      ))}
     </View>
   );
 
@@ -833,6 +859,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row' },
   flex: { flex: 1 },
   actions: { gap: 10, padding: 22, paddingTop: 22 },
+  actionsRow: { flexDirection: 'row', gap: 10 },
   pill: { minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
   pillText: { fontSize: 16, lineHeight: 21, fontWeight: '400', letterSpacing: -0.1, includeFontPadding: false, textAlignVertical: 'center' },
   iosActions: { borderTopWidth: StyleSheet.hairlineWidth },

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -9,13 +9,14 @@ import {
   Badge,
   Button,
   Card,
+  getLevelBadgeDisplaySize,
   getLevelTier,
+  Input,
   LevelBadge,
   ProgressBar,
   Screen,
   SectionHeading,
   Skeleton,
-  StatCard,
 } from '../../components';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { useSectionBack } from '../../hooks/useSectionBack';
@@ -28,8 +29,13 @@ import { useResponsive } from '../../responsive';
 import { fontSizes, fontWeights, spacing } from '../../theme';
 import { formatNumber } from '../analytics/stepHistory';
 import { ProfileAvatar } from './ProfileAvatar';
-import { expRequiredForLevel } from './progressionApi';
+import { calculateProgression, expRequiredForLevel } from './progressionApi';
 import { useProgression } from './useProgression';
+
+// Avatar sizes used around the app with the level badge: header (44/48),
+// drawer (44/56), personal info sheet (64), level page (72/88), profile and
+// avatar edit (72–96).
+const AVATAR_PREVIEW_SIZES = [44, 48, 56, 64, 72, 88, 96];
 
 /**
  * Dedicated player level page (`/profile/level`).
@@ -208,25 +214,12 @@ export function PlayerLevelScreen() {
           </View>
         </Card>
 
-        <View style={styles.statGrid}>
-          <StatCard
-            icon="flash"
-            label="Total EXP"
-            value={formatNumber(progression.totalExp)}
-            accent="highlight"
-          />
-          <StatCard
-            icon="flag-outline"
-            label={`To Level ${nextLevel}`}
-            value={`${formatNumber(progression.expRemaining)} EXP`}
-          />
-          <StatCard
-            icon="stats-chart-outline"
-            label="Progress"
-            value={`${progressPercent}%`}
-            accent="highlight"
-          />
-        </View>
+        <ExpSimulator
+          avatar={profile?.avatar_url}
+          name={name}
+          settings={progression.settings}
+          totalExp={progression.totalExp}
+        />
 
         <View style={styles.section}>
           <SectionHeading title="Level progress" />
@@ -324,6 +317,139 @@ export function PlayerLevelScreen() {
  * carries a soft pulse: a halo ring repeatedly expands outward and fades
  * (same motion as the level-up dialog), disabled for reduced motion.
  */
+/**
+ * EXP simulator: type any total EXP to preview the level, tier badge and
+ * progress it would give. Works only on local state; the player's real EXP
+ * and level are not changed.
+ */
+function ExpSimulator({ avatar, name, settings, totalExp }) {
+  const { theme } = useTheme();
+  const { textStyles } = theme;
+  const styles = useResponsiveThemedStyles(createStyles);
+  // `null` means show the player's real total; any string is a draft input.
+  const [draft, setDraft] = useState(null);
+
+  const digits = draft ?? String(totalExp);
+  const simulatedTotal = digits.length > 0 ? Number(digits) : null;
+  const simulated =
+    simulatedTotal !== null && Number.isFinite(simulatedTotal)
+      ? calculateProgression(simulatedTotal, settings)
+      : null;
+  const simulatedTier = simulated
+    ? getLevelTier(simulated.computedLevel)
+    : null;
+  const simulatedPercent = simulated
+    ? Math.min(
+        100,
+        Math.max(
+          0,
+          Math.round(
+            (simulated.totalExp /
+              Math.max(1, simulated.expRequiredForNextLevel)) *
+              100,
+          ),
+        ),
+      )
+    : 0;
+  const showReset = draft !== null && digits !== String(totalExp);
+
+  return (
+    <Card style={styles.simulatorCard}>
+      <View style={styles.simulatorHeader}>
+        <Text style={styles.overline}>EXP simulator</Text>
+        <Text style={textStyles.caption}>
+          Enter any total EXP to preview the level, badge and progress. Your
+          real progress does not change.
+        </Text>
+      </View>
+
+      <Input
+        label="Total EXP"
+        placeholder="Enter total EXP"
+        keyboardType="number-pad"
+        inputMode="numeric"
+        maxLength={9}
+        value={digits}
+        onChangeText={(text) => setDraft(text.replace(/[^0-9]/g, ''))}
+      />
+
+      {simulated ? (
+        <View style={styles.simulatorResult}>
+          <View style={styles.simulatorBadgeRow}>
+            <LevelBadge level={simulated.computedLevel} size={44} />
+            <View style={styles.simulatorBadgeText}>
+              <Text style={styles.simulatorLevel}>
+                Level {simulated.computedLevel}
+              </Text>
+              <Text style={textStyles.caption}>
+                {simulatedTier?.name ?? 'Unknown'} tier
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.progressBlock}>
+            <ProgressBar
+              value={simulatedPercent / 100}
+              height={8}
+              accessibilityLabel={`Simulated progress to level ${simulated.nextLevel}: ${simulatedPercent}%`}
+            />
+            <View style={styles.progressLabels}>
+              <Text style={textStyles.caption}>
+                Level {simulated.computedLevel}
+              </Text>
+              <Text style={textStyles.caption}>
+                {formatNumber(simulated.totalExp)} /{' '}
+                {formatNumber(simulated.expRequiredForNextLevel)} EXP
+              </Text>
+              <Text style={textStyles.caption}>
+                Level {simulated.nextLevel}
+              </Text>
+            </View>
+            <Text style={textStyles.caption}>
+              {formatNumber(simulated.expRemaining)} EXP remaining to reach
+              Level {simulated.nextLevel}
+            </Text>
+          </View>
+
+          <View style={styles.avatarPreviewBlock}>
+            <Text style={textStyles.caption}>Avatar at app sizes</Text>
+            <View style={styles.avatarPreviewRow}>
+              {AVATAR_PREVIEW_SIZES.map((avatarSize) => (
+                <View key={avatarSize} style={styles.avatarPreviewItem}>
+                  <ProfileAvatar
+                    avatar={avatar}
+                    name={name}
+                    size={avatarSize}
+                    level={simulated.computedLevel}
+                  />
+                  <Text style={styles.avatarPreviewLabel}>
+                    {avatarSize} px
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        </View>
+      ) : (
+        <Text style={textStyles.caption}>
+          Enter a total EXP amount to preview a level.
+        </Text>
+      )}
+
+      {showReset ? (
+        <Button
+          variant="secondary"
+          size="xs"
+          icon="refresh-outline"
+          label="Reset to my EXP"
+          onPress={() => setDraft(null)}
+          style={styles.simulatorReset}
+        />
+      ) : null}
+    </Card>
+  );
+}
+
 function HistoryNode({ row }) {
   const { theme } = useTheme();
   const { colors } = theme;
@@ -332,6 +458,9 @@ function HistoryNode({ row }) {
   const pulse = useRef(new Animated.Value(0)).current;
   const tier = getLevelTier(row.level);
   const pulseColor = tier?.color ?? colors.primaryHighlight;
+  // Each tier's badge draws at its own scale (smaller on lower tiers, larger
+  // on star tiers); match the halo to the visible badge so the ring hugs it.
+  const badgeDisplaySize = getLevelBadgeDisplaySize(row.level, 34);
 
   useEffect(() => {
     if (!row.isCurrent || reduceMotion) {
@@ -366,6 +495,9 @@ function HistoryNode({ row }) {
           style={[
             styles.historyNodeHalo,
             {
+              width: badgeDisplaySize,
+              height: badgeDisplaySize,
+              borderRadius: badgeDisplaySize / 2,
               backgroundColor: pulseColor,
               borderColor: pulseColor,
               opacity: reduceMotion ? 0.35 : haloOpacity,
@@ -389,11 +521,7 @@ function LevelSkeleton() {
   return (
     <View style={styles.skeleton}>
       <Skeleton width="100%" height={190} radius="lg" />
-      <View style={styles.statGrid}>
-        <Skeleton width="32%" height={92} radius="lg" />
-        <Skeleton width="32%" height={92} radius="lg" />
-        <Skeleton width="32%" height={92} radius="lg" />
-      </View>
+      <Skeleton width="100%" height={220} radius="lg" />
       <Skeleton width="100%" height={150} radius="lg" />
     </View>
   );
@@ -465,10 +593,49 @@ const createStyles = ({ colors }, responsive) =>
       justifyContent: 'space-between',
       alignItems: 'baseline',
     },
-    statGrid: {
+    simulatorCard: {
+      gap: spacing.md,
+    },
+    simulatorHeader: {
+      gap: spacing.xs,
+    },
+    simulatorResult: {
+      gap: spacing.md,
+    },
+    simulatorBadgeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+    },
+    simulatorBadgeText: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
+    simulatorLevel: {
+      fontSize: fontSizes.xl,
+      fontWeight: fontWeights.bold,
+      color: colors.text,
+    },
+    simulatorReset: {
+      alignSelf: 'flex-start',
+    },
+    avatarPreviewBlock: {
+      gap: spacing.sm,
+    },
+    avatarPreviewRow: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: spacing.sm,
+      alignItems: 'flex-end',
+      gap: spacing.md,
+    },
+    avatarPreviewItem: {
+      alignItems: 'center',
+      gap: spacing.xs,
+    },
+    avatarPreviewLabel: {
+      fontSize: fontSizes.xs,
+      color: colors.textMuted,
     },
     section: {
       gap: spacing.md,

@@ -51,7 +51,8 @@ function edgeColor(theme) {
  * Avatars default to the current user, whose level comes from the shared
  * progression query (React Query dedupes it across every avatar). Pass
  * `userId` when rendering someone else so the viewer's level is never
- * borrowed, or pass an explicit `level` to override.
+ * borrowed, or pass an explicit `level` to override. Pass `levelBadge={false}`
+ * to hide the level badge, for example in onboarding previews.
  */
 export function ProfileAvatar({
   avatar,
@@ -63,6 +64,7 @@ export function ProfileAvatar({
   admin,
   userId,
   level,
+  levelBadge = true,
 }) {
   const { theme } = useTheme();
   const { user } = useAuth();
@@ -72,7 +74,9 @@ export function ProfileAvatar({
   const currentLevel =
     level ?? progressionQuery.data?.currentLevel;
   const showLevelBadge =
-    Number.isFinite(Number(currentLevel)) && Number(currentLevel) >= 1;
+    levelBadge &&
+    Number.isFinite(Number(currentLevel)) &&
+    Number(currentLevel) >= 1;
 
   let content;
 

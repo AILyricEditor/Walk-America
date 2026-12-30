@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Image,
   Platform,
@@ -15,6 +15,7 @@ import {
 import { FloatingInput } from '@/components/ui/floating-input';
 
 import {
+  AppDialog,
   AppHeader,
   Button,
   Card,
@@ -68,7 +69,11 @@ export function ProfileEditScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [nameError, setNameError] = useState(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const presetEdges = useScrollEdges();
+  const headerRef = useRef(null);
+  const discardConfirmedRef = useRef(false);
+  const initialRef = useRef(null);
 
   const goBack = useSectionBack();
 
@@ -77,19 +82,61 @@ export function ProfileEditScreen() {
       return;
     }
 
-    setDisplayName(
+    const initialDisplayName =
       profile.display_name ||
-        user?.user_metadata?.full_name ||
-        user?.user_metadata?.name ||
-        user?.email?.split('@')[0] ||
-        '',
-    );
-    setBio(profile.bio ?? '');
+      user?.user_metadata?.full_name ||
+      user?.user_metadata?.name ||
+      user?.email?.split('@')[0] ||
+      '';
+    const initialBio = profile.bio ?? '';
     const storedAvatar = profile.avatar_url ?? null;
+
+    setDisplayName(initialDisplayName);
+    setBio(initialBio);
     setAvatar(storedAvatar);
     setSavedPhotoUrl(isAvatarUrl(storedAvatar) ? storedAvatar : null);
+    initialRef.current = {
+      displayName: initialDisplayName,
+      bio: initialBio,
+      avatar: storedAvatar,
+    };
     setHydrated(true);
   }, [hydrated, profile, user]);
+
+  const initial = initialRef.current;
+  const isDirty =
+    hydrated &&
+    Boolean(initial) &&
+    (displayName !== initial.displayName ||
+      bio !== initial.bio ||
+      avatar !== initial.avatar ||
+      (pendingSelected && Boolean(pendingAvatarAsset)));
+
+  // Same leave guard as the achievement creation page: the header back button
+  // and the Cancel button ask before throwing away unsaved changes.
+  const requestBack = () => {
+    if (saving) {
+      return;
+    }
+    if (isDirty) {
+      setConfirmLeave(true);
+      return;
+    }
+    goBack();
+  };
+
+  const beforeBack = () => {
+    if (discardConfirmedRef.current) {
+      return;
+    }
+    if (saving) {
+      return false;
+    }
+    if (isDirty) {
+      setConfirmLeave(true);
+      return false;
+    }
+  };
 
   const handlePickPhoto = async () => {
     if (saving) {
@@ -232,11 +279,19 @@ export function ProfileEditScreen() {
   }
 
   return (
-    <Screen
-      scrollable
-      contentContainerStyle={styles.screen}
-      header={<AppHeader onBack={goBack} showAvatar={false} />}
-    >
+    <>
+      <Screen
+        scrollable
+        contentContainerStyle={styles.screen}
+        header={
+          <AppHeader
+            ref={headerRef}
+            onBack={goBack}
+            beforeBack={beforeBack}
+            showAvatar={false}
+          />
+        }
+      >
       <View style={styles.header}>
         <Text style={textStyles.title}>Edit profile</Text>
         <Text style={textStyles.bodyMuted}>
@@ -504,12 +559,52 @@ export function ProfileEditScreen() {
         <Button
           variant="ghost"
           label="Cancel"
-          onPress={goBack}
+          onPress={requestBack}
           disabled={saving}
           fullWidth
         />
       </View>
     </Screen>
+    <AppDialog
+      open={confirmLeave}
+      onOpenChange={next => {
+        if (!next) {
+          setConfirmLeave(false);
+        }
+      }}
+      tone="warning"
+      title="Save your changes?"
+      description="You have unsaved changes. Save them before you leave, or discard them."
+      actions={[
+        {
+          label: 'Discard',
+          role: 'destructive',
+          onPress: () => {
+            setConfirmLeave(false);
+            discardConfirmedRef.current = true;
+            if (headerRef.current?.pressBack) {
+              headerRef.current.pressBack();
+              return;
+            }
+            goBack();
+          },
+        },
+        {
+          label: 'Cancel',
+          role: 'cancel',
+        },
+        {
+          label: 'Save',
+          role: 'primary',
+          newRow: true,
+          onPress: () => {
+            setConfirmLeave(false);
+            handleSave();
+          },
+        },
+      ]}
+    />
+    </>
   );
 }
 

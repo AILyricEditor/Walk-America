@@ -795,6 +795,7 @@ export function OnboardingScreen() {
                       avatar={!avatar || failedAvatarUrl === avatar ? null : avatar}
                       name={displayName || firstName}
                       size={52}
+                      levelBadge={false}
                       onLoad={isAvatarUrl(avatar) && !avatarPreset && !failedAvatarUrl ? handleAvatarLoaded : undefined}
                       onError={isAvatarUrl(avatar) && !avatarPreset ? () => {
                         setLoadedAvatarUrl(avatar);
